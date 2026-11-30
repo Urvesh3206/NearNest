@@ -27,7 +27,10 @@ import {
 import { Avatar, Input, Badge, NotificationDropdown } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
+import { RoleGuard } from '@/components/auth/RoleGuard';
 import { UserRole } from '@/types';
+import { getRoleProfileRoute, getRoleHomeRoute } from '@/lib/roleRoutes';
+import { User, MapPin } from 'lucide-react';
 
 interface NavItemConfig {
   href: string;
@@ -39,26 +42,22 @@ interface NavItemConfig {
 }
 
 const ALL_NAV_ITEMS: NavItemConfig[] = [
-  { href: '/feed', icon: Home, label: 'Home Feed' },
-  { 
-    href: '/businesses', 
-    icon: Store, 
-    label: 'Businesses',
-    dynamicLabel: (role) => (role === 'BUSINESS' ? '🏪 Business Console' : 'Businesses'),
-  },
-  { 
-    href: '/services', 
-    icon: Briefcase, 
-    label: 'Services',
-    dynamicLabel: (role) => (role === 'SERVICE_PROVIDER' ? '🔧 Service Pro Hub' : 'Services'),
-  },
-  { href: '/events', icon: Calendar, label: 'Events' },
-  { href: '/marketplace', icon: ShoppingBag, label: 'Marketplace' },
-  { href: '/chat', icon: MessageCircle, label: 'Chat' },
-  { href: '/notices', icon: Bell, label: 'Notices' },
-  { href: '/society', icon: Building2, label: 'Society' },
-  { href: '/ai-assistant', icon: Bot, label: 'AI Assistant' },
-  { href: '/emergency', icon: ShieldAlert, label: 'Emergency' },
+  { href: '/feed', icon: Home, label: 'Community Feed', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/businesses', icon: Store, label: 'Nearby Businesses', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/services', icon: Briefcase, label: 'Service Providers', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/society', icon: Building2, label: 'Society Hub', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/chat', icon: MessageCircle, label: 'Chat Together', allowedRoles: ['RESIDENT', 'SERVICE_PROVIDER', 'BUSINESS', 'ADMIN'] },
+  { href: '/ai-assistant', icon: Bot, label: 'AI Chatbot', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/profile/resident', icon: User, label: 'My Resident Profile', allowedRoles: ['RESIDENT'] },
+  { href: '/profile/service-provider', icon: User, label: 'My Pro Profile', allowedRoles: ['SERVICE_PROVIDER'] },
+  { href: '/dashboard/service', icon: Briefcase, label: '🔧 Service Pro Hub', allowedRoles: ['SERVICE_PROVIDER', 'ADMIN'] },
+  { href: '/profile/business', icon: User, label: 'My Business Profile', allowedRoles: ['BUSINESS'] },
+  { href: '/dashboard/business', icon: Store, label: '🏪 Business Console', allowedRoles: ['BUSINESS', 'ADMIN'] },
+  { href: '/profile/admin', icon: User, label: 'My Admin Profile', allowedRoles: ['ADMIN'] },
+  { href: '/events', icon: Calendar, label: 'Events', allowedRoles: ['RESIDENT', 'ADMIN'] },
+  { href: '/marketplace', icon: ShoppingBag, label: 'Marketplace', allowedRoles: ['RESIDENT', 'BUSINESS', 'ADMIN'] },
+  { href: '/notices', icon: Bell, label: 'Notices', allowedRoles: ['RESIDENT', 'SERVICE_PROVIDER', 'BUSINESS', 'ADMIN'] },
+  { href: '/emergency', icon: ShieldAlert, label: 'Emergency', allowedRoles: ['SERVICE_PROVIDER', 'BUSINESS', 'ADMIN'] },
   { 
     href: '/admin', 
     icon: Shield, 
@@ -79,6 +78,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!item.allowedRoles) return true;
     return item.allowedRoles.includes(currentRole);
   });
+
+  const matchedNavItem = ALL_NAV_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col md:flex-row">
@@ -175,7 +178,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* User Profile Card */}
         <div className="p-4 border-t border-border-hairline bg-surface-subtle/30">
-          <Link href="/profile" className="flex items-center gap-3 hover:bg-surface-subtle p-2 rounded-xl transition-colors">
+          <Link href={getRoleProfileRoute(currentRole)} className="flex items-center gap-3 hover:bg-surface-subtle p-2 rounded-xl transition-colors">
             <Avatar 
               src={user?.photoURL || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=400&auto=format&fit=crop"} 
               name={user?.name || "User"} 
@@ -193,7 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <main className="flex-1 flex flex-col min-h-screen relative z-10">
 
         {/* Topbar Header */}
-        <header className="h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 bg-surface-glass backdrop-blur-xl border-b border-border-hairline z-40 sticky top-0">
+        <header className="h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 bg-surface/95 border-b border-border-hairline z-40 sticky top-0">
           <div className="flex items-center gap-4">
             <button className="md:hidden text-text-secondary hover:text-text-primary" onClick={() => setMobileMenuOpen(true)}>
               <Menu className="h-6 w-6" />
@@ -205,6 +208,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Live User Location Pill */}
+            {user?.city && (
+              <div
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                title="Your detected live location"
+              >
+                <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="truncate max-w-[160px]">{user.city}</span>
+              </div>
+            )}
+
             {/* Interactive Role Switcher */}
             <RoleSwitcher />
 
@@ -240,20 +254,55 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Page Content Container */}
         <div className={`flex-1 ${pathname === '/chat' ? 'h-[calc(100vh-4rem)] p-2 sm:p-4 overflow-hidden' : 'overflow-y-auto p-4 sm:p-6 lg:p-8'}`}>
           <div className={`${pathname === '/chat' ? 'h-full w-full' : 'max-w-5xl mx-auto pb-20 md:pb-0'}`}>
-            {children}
+            {matchedNavItem?.allowedRoles ? (
+              <RoleGuard
+                allowedRoles={matchedNavItem.allowedRoles}
+                fallbackTitle={`${matchedNavItem.label} is not available for your role`}
+                fallbackMessage="This section is tailored for a different NearNest account type. Use the buttons below to return to your workspace or profile."
+              >
+                {children}
+              </RoleGuard>
+            ) : (
+              children
+            )}
           </div>
         </div>
       </main>
 
       {/* Mobile Bottom Nav */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-border-hairline px-6 py-2.5 flex justify-between items-center z-40 pb-safe">
-        {[
-          { href: '/feed', icon: Home, label: 'Feed' },
-          { href: '/businesses', icon: Store, label: 'Shops' },
-          { href: '/chat', icon: MessageCircle, label: 'Chat' },
-          { href: '/society', icon: Building2, label: 'Society' },
-          { href: '/profile', icon: Settings, label: 'Profile' },
-        ].map((item, idx) => {
+        {(currentRole === 'SERVICE_PROVIDER'
+          ? [
+              { href: '/dashboard/service', icon: Briefcase, label: 'Orders' },
+              { href: '/chat', icon: MessageCircle, label: 'Chat' },
+              { href: '/notices', icon: Bell, label: 'Notices' },
+              { href: '/emergency', icon: ShieldAlert, label: 'SOS' },
+              { href: '/profile/service-provider', icon: User, label: 'Profile' },
+            ]
+          : currentRole === 'BUSINESS'
+          ? [
+              { href: '/dashboard/business', icon: Store, label: 'Console' },
+              { href: '/marketplace', icon: ShoppingBag, label: 'Market' },
+              { href: '/chat', icon: MessageCircle, label: 'Chat' },
+              { href: '/notices', icon: Bell, label: 'Notices' },
+              { href: '/profile/business', icon: User, label: 'Profile' },
+            ]
+          : currentRole === 'ADMIN'
+          ? [
+              { href: '/admin', icon: Shield, label: 'Admin' },
+              { href: '/feed', icon: Home, label: 'Feed' },
+              { href: '/society', icon: Building2, label: 'Society' },
+              { href: '/chat', icon: MessageCircle, label: 'Chat' },
+              { href: '/profile/admin', icon: User, label: 'Profile' },
+            ]
+          : [
+              { href: '/feed', icon: Home, label: 'Feed' },
+              { href: '/services', icon: Briefcase, label: 'Services' },
+              { href: '/chat', icon: MessageCircle, label: 'Chat' },
+              { href: '/society', icon: Building2, label: 'Society' },
+              { href: '/profile/resident', icon: User, label: 'Profile' },
+            ]
+        ).map((item, idx) => {
           const isActive = pathname === item.href;
           return (
             <Link key={idx} href={item.href} className={`flex flex-col items-center p-1.5 ${isActive ? 'text-brand-600' : 'text-text-tertiary'}`}>
@@ -335,12 +384,20 @@ function UserMenuDropdown() {
             {/* Quick Links */}
             <div className="py-1">
               <Link 
-                href="/profile" 
+                href={getRoleProfileRoute(user.role)} 
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-2.5 px-3 py-2 text-xs text-text-secondary hover:text-text-primary hover:bg-surface-subtle rounded-xl transition-colors font-medium"
               >
                 <Avatar src={user.photoURL} name={user.name} className="w-4 h-4" />
                 <span>My Profile</span>
+              </Link>
+              <Link 
+                href={getRoleHomeRoute(user.role)} 
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 text-xs text-text-secondary hover:text-text-primary hover:bg-surface-subtle rounded-xl transition-colors font-medium"
+              >
+                <Home className="w-4 h-4" />
+                <span>My Workspace</span>
               </Link>
               <Link 
                 href="/settings" 

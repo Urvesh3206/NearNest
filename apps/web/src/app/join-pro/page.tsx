@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { registerServiceProviderAction } from '@/app/actions/serviceProviderActions';
 import { addPendingVerification } from '@/lib/verificationStore';
+import { searchWorldwidePlaces, getBrowserLiveCoordinates, reverseGeocode } from '@/lib/geo';
 import toast from 'react-hot-toast';
 
 const CATEGORIES = [
@@ -38,8 +39,8 @@ export default function JoinServiceProPage() {
     name: '',
     category: 'Electrician',
     hourlyRate: '₹299/hr',
-    pincode: '411047',
-    location: 'Ajeenkya Residency & Society Vicinity',
+    pincode: '',
+    location: '',
     phone: '+91 ',
     email: '',
     experience: '4 years',
@@ -75,6 +76,49 @@ export default function JoinServiceProPage() {
       });
 
       if (res.success) {
+        let lat: number | undefined;
+        let lng: number | undefined;
+        let resolvedLocation = formData.location.trim() || formData.pincode.trim();
+        try {
+          const places = await searchWorldwidePlaces(resolvedLocation);
+          if (places.length > 0) {
+            lat = places[0].lat;
+            lng = places[0].lng;
+            if (!formData.location.trim()) {
+              resolvedLocation = places[0].name || places[0].displayName.split(',')[0];
+            }
+          } else {
+            const coords = await getBrowserLiveCoordinates();
+            lat = coords.lat;
+            lng = coords.lng;
+            const geo = await reverseGeocode(coords.lat, coords.lng);
+            if (!formData.location.trim()) {
+              resolvedLocation = geo.formattedName || geo.neighborhood || geo.city || formData.pincode.trim();
+            }
+          }
+        } catch {
+          // Ignore geo lookup error
+        }
+
+        // Persist directly to /api/services database so nearby Residents see this Service Provider immediately
+        await fetch('/api/services', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: formData.name,
+            category: formData.category,
+            location: resolvedLocation,
+            lat,
+            lng,
+            rate: formData.hourlyRate,
+            experience: formData.experience,
+            speciality: formData.speciality,
+            phone: formData.phone,
+            email: formData.email,
+            submittedBy: `${formData.name} (Service Pro)`,
+          }),
+        }).catch(() => {});
+
         addPendingVerification({
           name: formData.name,
           category: formData.category,
@@ -190,15 +234,15 @@ export default function JoinServiceProPage() {
                 {/* Location / Pincode */}
                 <div>
                   <label className="text-xs font-semibold text-text-secondary block mb-1">
-                    Service Pincode / Area *
+                    Service Area / Pincode *
                   </label>
                   <div className="relative">
                     <input
                       type="text"
                       required
-                      placeholder="e.g. 411047"
+                      placeholder="e.g. Haveli, Pune or 412105"
                       value={formData.pincode}
-                      onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
+                      onChange={(e) => setFormData({ ...formData, pincode: e.target.value, location: e.target.value })}
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-border-hairline bg-surface-subtle focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
                     />
                   </div>

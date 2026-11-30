@@ -10,6 +10,7 @@ import { Home, Store, Wrench, Building2, Check, ArrowLeft, Mail, ChevronRight, C
 import { Button, Input } from '@/components/ui';
 import { signUpWithEmail, signInWithGoogle } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
+import { getRoleHomeRoute } from '@/lib/roleRoutes';
 import { signupSchema } from '@/lib/validators';
 import * as z from 'zod';
 
@@ -24,10 +25,11 @@ type SignupFormValues = z.infer<typeof signupSchema>;
 
 export default function SignupPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { signupWithCredentials, user } = useAuth();
   const [step, setStep] = useState(1);
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [signupError, setSignupError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [resendStatus, setResendStatus] = useState<string | null>(null);
@@ -67,32 +69,39 @@ export default function SignupPage() {
 
   const onSubmit = async (data: SignupFormValues) => {
     setIsLoading(true);
+    setSignupError(null);
     try {
-      await signUpWithEmail(data.email, data.password);
+      const role = mapRole(selectedRole);
+      const res = await signupWithCredentials({
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        role,
+      });
+      if (!res.success) {
+        setSignupError(res.error || 'Could not create account.');
+        return;
+      }
       setEmail(data.email);
       setName(data.name);
-      login(data.email, data.name, mapRole(selectedRole));
-      setStep(3); // Move to verification step
-    } catch (error) {
-      console.error(error);
-      setEmail(data.email);
-      setName(data.name);
-      login(data.email, data.name, mapRole(selectedRole));
       setStep(3);
+    } catch (error: any) {
+      setSignupError(error?.message || 'Could not create account.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleInstantVerifyAndEnter = () => {
-    login(email, name, mapRole(selectedRole));
-    router.push('/feed');
+    const role = user?.role || mapRole(selectedRole);
+    router.push(getRoleHomeRoute(role));
   };
 
   const handleGoogleSignUp = async () => {
     try {
       await signInWithGoogle();
-      router.push('/feed');
+      const role = mapRole(selectedRole);
+      router.push(getRoleHomeRoute(role));
     } catch (error) {
       console.error(error);
     }
@@ -228,6 +237,11 @@ export default function SignupPage() {
                 </div>
 
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                  {signupError && (
+                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                      {signupError}
+                    </div>
+                  )}
                   <div>
                     <Input {...register('name')} placeholder="Full Name" error={errors.name?.message} />
                   </div>

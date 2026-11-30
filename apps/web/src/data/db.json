@@ -26,6 +26,52 @@
   ],
   "services": [
     {
+      "id": "srv_custom_1796057825565",
+      "name": "Arfat",
+      "category": "Electrician",
+      "location": "Haveli, Maharashtra (412105)",
+      "lat": 18.672732094880356,
+      "lng": 73.88838419434104,
+      "distance": "0.2 km",
+      "verified": true,
+      "status": "APPROVED",
+      "rating": 5,
+      "reviews": 0,
+      "rate": "₹299/hr",
+      "experience": "4 years",
+      "availableToday": true,
+      "avatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=Arfat&backgroundColor=b6e3f4",
+      "speciality": "dsasda",
+      "phone": "+91",
+      "email": "arfat@gmail.com",
+      "isCustom": true,
+      "submittedBy": "Arfat (Service Pro)",
+      "createdAt": "2026-11-30T16:57:05.565Z"
+    },
+    {
+      "id": "srv_custom_1796057745047",
+      "name": "Omkar",
+      "category": "Electrician",
+      "location": "Haveli, Maharashtra (412105)",
+      "lat": 18.672808511690416,
+      "lng": 73.88838913414448,
+      "distance": "0.2 km",
+      "verified": true,
+      "status": "APPROVED",
+      "rating": 5,
+      "reviews": 0,
+      "rate": "₹299/hr",
+      "experience": "4 years",
+      "availableToday": true,
+      "avatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=Omkar%20&backgroundColor=b6e3f4",
+      "speciality": "safsadsad",
+      "phone": "+91",
+      "email": "omkar@gmail.com",
+      "isCustom": true,
+      "submittedBy": "Omkar  (Service Pro)",
+      "createdAt": "2026-11-30T16:55:45.047Z"
+    },
+    {
       "id": "srv_custom_1792159735891",
       "name": "Abhiiiiiii",
       "category": "Electrician",
@@ -500,6 +546,45 @@
   ],
   "serviceBookings": [
     {
+      "id": "book_1796059741517_rnp4t",
+      "residentId": "usr_1796054892033",
+      "residentName": "Sumit Gurjar",
+      "residentFlat": "Unit 101, Ajeenkya Residency",
+      "residentPhone": "+91 98000 00000",
+      "providerId": "srv_custom_1796057825565",
+      "providerName": "Arfat",
+      "providerCategory": "Electrician",
+      "taskDescription": "xfgsg",
+      "status": "ACCEPTED",
+      "createdAt": "2026-11-30T17:29:01.517Z"
+    },
+    {
+      "id": "book_1796059217888_57mt9",
+      "residentId": "usr_1796054892033",
+      "residentName": "Sumit Gurjar",
+      "residentFlat": "Unit 101, Ajeenkya Residency",
+      "residentPhone": "+91 98000 00000",
+      "providerId": "srv_custom_1796057745047",
+      "providerName": "Omkar",
+      "providerCategory": "Electrician",
+      "taskDescription": "dsfsd",
+      "status": "ACCEPTED",
+      "createdAt": "2026-11-30T17:20:17.888Z"
+    },
+    {
+      "id": "book_1796058473113_n1dp6",
+      "residentId": "usr_1796054892033",
+      "residentName": "Sumit Gurjar",
+      "residentFlat": "hjfgh",
+      "residentPhone": "+91 98000 00000",
+      "providerId": "srv_custom_1796057825565",
+      "providerName": "Arfat",
+      "providerCategory": "Electrician",
+      "taskDescription": "dsfgdsg",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T17:07:53.113Z"
+    },
+    {
       "id": "book_1792160755175_cdwmx",
       "residentId": "usr_resident_102",
       "residentName": "Urvesh Devendra Rane",
@@ -509,7 +594,7 @@
       "providerName": "Urvesh Devendra Rane",
       "providerCategory": "Electrician",
       "taskDescription": "check karr sahi seee",
-      "status": "PENDING",
+      "status": "ACCEPTED",
       "createdAt": "2026-10-16T14:25:55.175Z"
     },
     {
@@ -522,7 +607,7 @@
       "providerName": "Urvesh Devendra Rane",
       "providerCategory": "Electrician",
       "taskDescription": "oooye mail check karr sahi se",
-      "status": "PENDING",
+      "status": "ACCEPTED",
       "createdAt": "2026-10-16T14:21:09.269Z"
     },
     {
@@ -535,7 +620,7 @@
       "providerName": "Abhiiiiiii",
       "providerCategory": "Electrician",
       "taskDescription": "i want to test this platfrom",
-      "status": "PENDING",
+      "status": "ACCEPTED",
       "createdAt": "2026-10-16T14:19:00.577Z"
     },
     {
@@ -548,7 +633,7 @@
       "providerName": "Abhiiiiiii",
       "providerCategory": "Electrician",
       "taskDescription": "seda",
-      "status": "PENDING",
+      "status": "ACCEPTED",
       "createdAt": "2026-10-16T14:09:20.715Z"
     },
     {

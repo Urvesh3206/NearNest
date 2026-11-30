@@ -8,6 +8,8 @@ export interface ServiceBookingRecord {
   residentName: string;
   residentFlat: string;
   residentPhone?: string;
+  residentLat?: number;
+  residentLng?: number;
   providerId: string;
   providerName: string;
   providerCategory?: string;
@@ -85,6 +87,8 @@ export async function createServiceBookingAction(payload: {
   residentName?: string;
   residentFlat?: string;
   residentPhone?: string;
+  residentLat?: number;
+  residentLng?: number;
 }): Promise<{ success: boolean; booking?: ServiceBookingRecord; error?: string; message: string }> {
   try {
     if (!payload.taskDescription || !payload.taskDescription.trim()) {
@@ -101,6 +105,8 @@ export async function createServiceBookingAction(payload: {
       residentName: payload.residentName || 'Resident Member',
       residentFlat: payload.residentFlat || 'Tower B - Flat 402, Greenfield Park',
       residentPhone: payload.residentPhone || '+91 98765 43210',
+      residentLat: payload.residentLat,
+      residentLng: payload.residentLng,
       providerId: payload.providerId,
       providerName: payload.providerName,
       providerCategory: payload.providerCategory || 'Specialist',

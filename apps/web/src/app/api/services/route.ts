@@ -71,7 +71,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { name, category, location, rate, experience, speciality, phone, email, avatar, isAdmin, submittedBy } = body;
+    const { name, category, location, lat, lng, rate, experience, speciality, phone, email, avatar, availableToday, submittedBy } = body;
 
     if (!name || !category) {
       return NextResponse.json(
@@ -89,6 +89,8 @@ export async function POST(req: Request) {
       name: name.trim(),
       category: category.trim(),
       location: location?.trim() || 'Ajeenkya Residency & Society',
+      lat: typeof lat === 'number' ? lat : undefined,
+      lng: typeof lng === 'number' ? lng : undefined,
       distance: '0.2 km',
       verified: isVerified,
       status: initialStatus,
@@ -96,7 +98,7 @@ export async function POST(req: Request) {
       reviews: 0,
       rate: rate?.trim() || '₹350/hr',
       experience: experience?.trim() || '3 years',
-      availableToday: true,
+      availableToday: availableToday !== undefined ? Boolean(availableToday) : true,
       avatar:
         avatar ||
         `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(

@@ -8,6 +8,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useSocket } from '@/providers/SocketProvider';
 import { createServiceBookingAction, ServiceBookingRecord } from '@/actions/bookingActions';
 import { sendHireNotification } from '@/actions/hire-provider';
+import { getBrowserLiveCoordinates, reverseGeocode } from '@/lib/geo';
 import { EmailConfigModal } from './EmailConfigModal';
 
 export interface HireBookingModalProps {
@@ -54,23 +55,39 @@ export function HireBookingModal({
     residentContext?.email || user?.email || 'sumit.gurjar@adypu.edu.in'
   );
 
-  const residentName = residentContext?.name || user?.name || 'Aarav Patel';
+  const residentName = residentContext?.name || user?.name || 'Resident Member';
   const defaultAddress =
     residentContext?.unit && residentContext?.society
       ? `${residentContext.unit}, ${residentContext.society}`
-      : (user as any)?.society || 'Flat 301, Ajeenkya Residency';
+      : user?.unit && user?.city
+      ? `${user.unit}, ${user.city}`
+      : user?.city || user?.society || 'Flat 301, Society Residency';
   const [residentAddress, setResidentAddress] = useState(defaultAddress);
+  const [residentCoords, setResidentCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   React.useEffect(() => {
     if (isOpen) {
       const email = provider.email || `${provider.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`;
       setProviderEmail(email);
       if (residentContext?.email || user?.email) {
-        setResidentEmail(residentContext?.email || user?.email || 'sumit.gurjar@adypu.edu.in');
+        setResidentEmail(residentContext?.email || user?.email || '');
       }
       if (residentContext?.unit && residentContext?.society) {
         setResidentAddress(`${residentContext.unit}, ${residentContext.society}`);
+      } else if (user?.city) {
+        setResidentAddress(user.unit ? `${user.unit}, ${user.city}` : user.city);
       }
+
+      // Capture Resident's real GPS coordinates so the Service Provider can navigate straight to their society
+      getBrowserLiveCoordinates()
+        .then(async (coords) => {
+          setResidentCoords({ lat: coords.lat, lng: coords.lng });
+          const geo = await reverseGeocode(coords.lat, coords.lng);
+          if (geo?.formattedAddress && !residentContext?.unit && !user?.unit) {
+            setResidentAddress(geo.formattedAddress);
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, provider, residentContext, user]);
 
@@ -91,6 +108,18 @@ export function HireBookingModal({
     setIsSubmitting(true);
 
     try {
+      let lat = residentCoords?.lat;
+      let lng = residentCoords?.lng;
+      if (typeof lat !== 'number' || typeof lng !== 'number') {
+        try {
+          const live = await getBrowserLiveCoordinates();
+          lat = live.lat;
+          lng = live.lng;
+        } catch {
+          // Ignore if GPS unavailable
+        }
+      }
+
       // 1. Save in-app booking to PostgreSQL / Prisma database
       const response = await createServiceBookingAction({
         providerId: provider.id,
@@ -101,6 +130,8 @@ export function HireBookingModal({
         residentName,
         residentFlat: residentAddress,
         residentPhone,
+        residentLat: lat,
+        residentLng: lng,
       });
 
       if (response.success && response.booking) {

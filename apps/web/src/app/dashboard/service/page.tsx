@@ -21,6 +21,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { RbacProfileSwitcher } from '@/components/auth/RbacProfileSwitcher';
+import { RouteNavigationModal } from '@/components/services/RouteNavigationModal';
 import { useAuth } from '@/providers/AuthProvider';
 import { useSocket } from '@/providers/SocketProvider';
 import toast from 'react-hot-toast';
@@ -39,6 +40,7 @@ export default function ServiceDashboardPage() {
   const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'ACCEPTED' | 'COMPLETED'>('ALL');
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [navigatingOrder, setNavigatingOrder] = useState<ServiceBookingRecord | null>(null);
 
   // Play two-tone doorbell chime when a new booking arrives
   const playOrderNotificationSound = () => {
@@ -545,7 +547,16 @@ export default function ServiceDashboardPage() {
                         )}
 
                         {isAccepted && (
-                          <div className="flex flex-col gap-2 w-full sm:w-28">
+                          <div className="flex flex-col gap-2 w-full sm:w-32">
+                            <button
+                              type="button"
+                              onClick={() => setNavigatingOrder(b)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all shadow-sm"
+                            >
+                              <MapPin className="w-3.5 h-3.5" />
+                              <span>Navigate</span>
+                            </button>
+
                             <button
                               onClick={() => handleUpdateStatus(b.id, 'COMPLETED')}
                               disabled={updatingId === b.id}
@@ -622,6 +633,11 @@ export default function ServiceDashboardPage() {
           </div>
         </div>
       </div>
+      <RouteNavigationModal
+        isOpen={Boolean(navigatingOrder)}
+        onClose={() => setNavigatingOrder(null)}
+        order={navigatingOrder}
+      />
     </div>
   );
 }

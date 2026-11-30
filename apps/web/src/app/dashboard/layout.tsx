@@ -113,16 +113,18 @@ export default function DashboardRoutesLayout({
 
           {/* Right Action Bar */}
           <div className="flex items-center gap-3">
-            {/* RBAC Switcher Toggle Button */}
-            <button
-              onClick={() => setShowRbacModal(!showRbacModal)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950 text-white hover:bg-slate-900 border border-slate-800 text-xs font-semibold shadow-sm transition-all"
-              title="Open Role-Based Access Control Switcher"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">RBAC Switcher</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            </button>
+            {/* RBAC Switcher Toggle Button (Admin Only) */}
+            {currentRole === 'ADMIN' && (
+              <button
+                onClick={() => setShowRbacModal(!showRbacModal)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950 text-white hover:bg-slate-900 border border-slate-800 text-xs font-semibold shadow-sm transition-all"
+                title="Open Role-Based Access Control Switcher"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">RBAC Switcher</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              </button>
+            )}
 
             {/* Current Active Persona Badge */}
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold ${roleMeta.color}`}>
@@ -148,7 +150,9 @@ export default function DashboardRoutesLayout({
             <span className="text-[10px] uppercase font-mono font-bold text-text-tertiary mr-2 shrink-0">
               Isolated Routes:
             </span>
-            {navTabs.map((tab) => {
+            {navTabs
+              .filter((tab) => currentRole === 'ADMIN' || tab.role === currentRole)
+              .map((tab) => {
               const isCurrentRoute = pathname.startsWith(tab.href);
               const isUserRole = tab.role === currentRole;
 

@@ -4,7 +4,7 @@ import '@/styles/globals.css';
 import { APP_CONFIG } from '@/config/app';
 import { Providers } from '@/providers';
 import { Toaster } from 'react-hot-toast';
-import { GlobalSosButton } from '@/components/emergency/GlobalSosButton';
+import { FloatingChatbot } from '@/components/ai/FloatingChatbot';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
@@ -34,7 +34,7 @@ export default function RootLayout({
       <body className={`${inter.variable} font-sans`}>
         <Providers>
           {children}
-          <GlobalSosButton />
+          <FloatingChatbot />
           <Toaster position="bottom-right" />
         </Providers>
       </body>

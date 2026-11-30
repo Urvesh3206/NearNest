@@ -1,6 +1,8 @@
 "use client";
 
 import React from 'react';
+import Link from 'next/link';
+import { Store, Briefcase, MessageCircle, Bot, ArrowRight } from 'lucide-react';
 import { CreatePost, PostCard, FeedFilters } from '@/features/feed';
 import { Button } from '@/components/ui';
 
@@ -42,6 +44,37 @@ export default function FeedPage() {
     <div className="flex gap-6 w-full">
       {/* Main Feed Column */}
       <div className="flex-1 max-w-3xl space-y-6">
+        {/* Quick Access Shortcuts for Residents */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { label: 'Nearby Businesses', href: '/businesses', icon: Store, color: 'text-amber-600 bg-amber-500/10' },
+            { label: 'Service Providers', href: '/services', icon: Briefcase, color: 'text-blue-600 bg-blue-500/10' },
+            { label: 'Chat Together', href: '/chat', icon: MessageCircle, color: 'text-purple-600 bg-purple-500/10' },
+            { label: 'AI Chatbot', href: '/ai-assistant', icon: Bot, color: 'text-emerald-600 bg-emerald-500/10' },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group bg-surface border border-border-hairline hover:border-brand-500/50 rounded-2xl p-3.5 shadow-sm transition-all flex items-center gap-2.5"
+              >
+                <div className={`p-2 rounded-xl shrink-0 ${item.color}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold text-text-primary group-hover:text-brand-600 truncate">
+                    {item.label}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[10px] text-text-tertiary">
+                    Explore <ArrowRight className="w-2.5 h-2.5" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+
         <CreatePost />
         <FeedFilters />
         

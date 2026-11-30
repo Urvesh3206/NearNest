@@ -117,48 +117,95 @@ export function formatDistance(distanceKm: number): string {
 }
 
 /**
- * Gets real live GPS coordinates from the browser's HTML5 Geolocation API
+ * Helper: fetch with an automatic timeout so slow third-party geo APIs never freeze the UI
  */
-export async function getBrowserLiveCoordinates(): Promise<{ lat: number; lng: number; accuracy: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error('Geolocation is not supported by your browser.'));
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        resolve({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        });
-      },
-      (error) => {
-        reject(error);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 60000,
-      }
-    );
-  });
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 4000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Real reverse-geocoding using OpenStreetMap Nominatim API
+ * Gets real live GPS coordinates from the browser's HTML5 Geolocation API,
+ * with automatic low-accuracy retry and IP-geolocation fallback.
+ */
+export async function getBrowserLiveCoordinates(): Promise<{ lat: number; lng: number; accuracy: number }> {
+  const tryBrowserGeo = (highAccuracy: boolean, timeout: number) =>
+    new Promise<{ lat: number; lng: number; accuracy: number }>((resolve, reject) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        reject(new Error('Geolocation not supported'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) =>
+          resolve({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            accuracy: position.coords.accuracy,
+          }),
+        (err) => reject(err),
+        { enableHighAccuracy: highAccuracy, timeout, maximumAge: 120000 }
+      );
+    });
+
+  try {
+    // Fast first attempt (works quickly on mobile & Wi-Fi laptops)
+    return await tryBrowserGeo(false, 4500);
+  } catch {
+    try {
+      // Fallback to IP-based approximate location so location service always works on desktop
+      const ipRes = await fetchWithTimeout('https://ipwho.is/', {}, 3500);
+      if (ipRes.ok) {
+        const ipData = await ipRes.json();
+        if (ipData.success && typeof ipData.latitude === 'number' && typeof ipData.longitude === 'number') {
+          return { lat: ipData.latitude, lng: ipData.longitude, accuracy: 2500 };
+        }
+      }
+    } catch {
+      // Ignore IP fallback error
+    }
+    throw new Error('Unable to detect live location. Please allow location permission or search manually.');
+  }
+}
+
+/**
+ * Real reverse-geocoding using BigDataCloud (fast, CORS-safe) with Nominatim fallback
  */
 export async function reverseGeocode(lat: number, lng: number): Promise<GeoLocation> {
   try {
-    const res = await fetch(
+    const bdcRes = await fetchWithTimeout(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
+      {},
+      3500
+    );
+    if (bdcRes.ok) {
+      const bdc = await bdcRes.json();
+      const neighborhood = bdc.locality || bdc.city || 'Local Area';
+      const city = bdc.city || bdc.principalSubdivision || 'Your City';
+      const formattedName = neighborhood !== city ? `${neighborhood}, ${city}` : `${city}, ${bdc.principalSubdivision || bdc.countryName || ''}`.replace(/,\s*$/, '');
+      return {
+        lat,
+        lng,
+        neighborhood,
+        city,
+        formattedAddress: `${formattedName}${bdc.postcode ? ` (${bdc.postcode})` : ''}`,
+        formattedName,
+        country: bdc.countryName,
+      };
+    }
+  } catch {
+    // Fallback to Nominatim below
+  }
+
+  try {
+    const res = await fetchWithTimeout(
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
-      {
-        headers: {
-          'Accept-Language': 'en',
-          'User-Agent': 'NearNest-Community-App/1.0',
-        },
-      }
+      { headers: { 'Accept-Language': 'en' } },
+      4000
     );
 
     if (res.ok) {
@@ -213,16 +260,12 @@ export async function searchWorldwidePlaces(query: string): Promise<GeocodedPlac
   if (!query.trim() || query.trim().length < 2) return [];
 
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
         query
       )}&addressdetails=1&limit=6`,
-      {
-        headers: {
-          'Accept-Language': 'en',
-          'User-Agent': 'NearNest-Community-App/1.0',
-        },
-      }
+      { headers: { 'Accept-Language': 'en' } },
+      4000
     );
 
     if (res.ok) {
@@ -267,12 +310,7 @@ export async function fetchLiveNearbyHotels(
     const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=hotel&bounded=1&viewbox=${viewbox}&limit=8`;
 
-    const res = await fetch(url, {
-      headers: {
-        'Accept-Language': 'en',
-        'User-Agent': 'NearNest-Community-App/1.0',
-      },
-    });
+    const res = await fetchWithTimeout(url, { headers: { 'Accept-Language': 'en' } }, 4000);
 
     if (res.ok) {
       const data = await res.json();
@@ -369,12 +407,7 @@ export async function fetchLiveNearbyStores(
     const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=shop&bounded=1&viewbox=${viewbox}&limit=10`;
 
-    const res = await fetch(url, {
-      headers: {
-        'Accept-Language': 'en',
-        'User-Agent': 'NearNest-Community-App/1.0',
-      },
-    });
+    const res = await fetchWithTimeout(url, { headers: { 'Accept-Language': 'en' } }, 4000);
 
     if (res.ok) {
       const data = await res.json();

@@ -63,7 +63,13 @@ export function RbacProfileSwitcher({
 }: RbacProfileSwitcherProps) {
   const router = useRouter();
   const { user, switchRole } = useAuth();
-  const currentRole = user?.role || 'ADMIN';
+
+  // Only Admin users can access the multi-interface switcher
+  if (user?.role !== 'ADMIN') {
+    return null;
+  }
+
+  const currentRole = user.role;
 
   const handleSelectRole = (config: RoleCardConfig) => {
     // 1. Update Auth state and localStorage

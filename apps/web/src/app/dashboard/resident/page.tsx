@@ -13,7 +13,10 @@ import {
   CheckCircle2, 
   ArrowRight,
   MessageCircle,
-  Home
+  Home,
+  Store,
+  Bot,
+  Sparkles,
 } from 'lucide-react';
 import { RbacProfileSwitcher } from '@/components/auth/RbacProfileSwitcher';
 import { useAuth } from '@/providers/AuthProvider';
@@ -121,6 +124,80 @@ export default function ResidentDashboardPage() {
             </div>
           );
         })}
+      </div>
+
+      {/* Useful Resident Features Quick Access */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-extrabold text-text-primary">Your Resident Features</h2>
+          <Link href="/profile/resident" className="text-xs font-semibold text-brand-600 hover:underline flex items-center gap-1">
+            <span>My Resident Profile</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[
+            {
+              title: 'Nearby Businesses',
+              desc: 'Local shops, groceries & deals near you',
+              href: '/businesses',
+              icon: Store,
+              color: 'text-amber-600 bg-amber-500/10 border-amber-500/20',
+            },
+            {
+              title: 'Service Providers',
+              desc: 'Verified electricians, plumbers & maids',
+              href: '/services',
+              icon: Wrench,
+              color: 'text-blue-600 bg-blue-500/10 border-blue-500/20',
+            },
+            {
+              title: 'Society Community',
+              desc: 'Neighbors feed, polls & society hub',
+              href: '/feed',
+              icon: Sparkles,
+              color: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/20',
+            },
+            {
+              title: 'Chat Together',
+              desc: 'Live society channels & neighbor chat',
+              href: '/chat',
+              icon: MessageCircle,
+              color: 'text-purple-600 bg-purple-500/10 border-purple-500/20',
+            },
+            {
+              title: 'AI Chatbot',
+              desc: '24/7 smart assistant for society help',
+              href: '/ai-assistant',
+              icon: Bot,
+              color: 'text-brand-600 bg-brand-500/10 border-brand-500/20',
+            },
+          ].map((feat) => {
+            const Icon = feat.icon;
+            return (
+              <Link
+                key={feat.href}
+                href={feat.href}
+                className="group bg-surface border border-border-hairline hover:border-brand-500/50 rounded-2xl p-4 shadow-card transition-all hover:-translate-y-0.5 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className={`w-10 h-10 rounded-xl border flex items-center justify-center mb-3 ${feat.color}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-text-primary group-hover:text-brand-600 transition-colors">
+                    {feat.title}
+                  </h3>
+                  <p className="text-xs text-text-secondary mt-1 leading-relaxed">
+                    {feat.desc}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-600">
+                  Open <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
 
       {/* Interactive Tool 1: Instant Visitor Gate Pass Generator */}

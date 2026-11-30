@@ -13,6 +13,8 @@ import Link from "next/link";
 import { Badge, Button } from "@/components/ui";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { useAuth } from "@/providers/AuthProvider";
+import { createServiceBookingAction } from "@/actions/bookingActions";
+import { sendHireNotification } from "@/actions/hire-provider";
 import toast from "react-hot-toast";
 import { 
   getBrowserLiveCoordinates, 
@@ -53,7 +55,7 @@ function BusinessesContent() {
   const [viewMode, setViewMode] = useState<"all" | "hotels" | "services" | "businesses">("all");
   const [displayType, setDisplayType] = useState<"cards" | "map">("cards");
   const [searchQuery, setSearchQuery] = useState<string>(initialSearch);
-  const [maxRadiusKm, setMaxRadiusKm] = useState<number>(5);
+  const [maxRadiusKm, setMaxRadiusKm] = useState<number>(3);
 
   const { user } = useAuth();
 
@@ -80,6 +82,10 @@ function BusinessesContent() {
   const [hiringService, setHiringService] = useState<LiveService | null>(null);
   const [bookingHotel, setBookingHotel] = useState<LiveHotel | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookTaskNotes, setBookTaskNotes] = useState("");
+  const [bookDate, setBookDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [bookTime, setBookTime] = useState("11:00");
+  const [bookAddress, setBookAddress] = useState("");
 
   // Load custom businesses from database on mount
   useEffect(() => {
@@ -341,7 +347,7 @@ function BusinessesContent() {
     if ((b as any).isCustom && (b as any).status === 'REJECTED') {
       return false;
     }
-    if (b.distanceKm > maxRadiusKm && !(b as any).isCustom) return false;
+    if (b.distanceKm > maxRadiusKm) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (
@@ -400,15 +406,54 @@ function BusinessesContent() {
     })),
   ];
 
-  const handleBookSubmit = (e: React.FormEvent) => {
+  const handleBookSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const targetName = bookingBusiness?.name || hiringService?.name || bookingHotel?.name || "Provider";
+    const targetId = bookingBusiness?.id || hiringService?.id || bookingHotel?.id || `prov_${Date.now()}`;
+    const targetCategory = bookingBusiness?.category || hiringService?.category || (bookingHotel ? "Hotel Stay" : "Business Order");
+    const targetEmail = (bookingBusiness as any)?.email || (hiringService as any)?.email || "contact@greenmartorganic.com";
+    const address = bookAddress.trim() || user?.unit || "Unit 402, Tower B, Ajeenkya Residency";
+    const notes = bookTaskNotes.trim() || `Order / Visit scheduled for ${bookDate} at ${bookTime}`;
+
+    try {
+      await createServiceBookingAction({
+        providerId: targetId,
+        providerName: targetName,
+        providerCategory: targetCategory,
+        taskDescription: `${notes} (${bookDate} at ${bookTime})`,
+        residentId: user?.uid || "res_current",
+        residentName: user?.name || "Aarav Patel",
+        residentFlat: address,
+        residentPhone: user?.phone || "+91 98765 43210",
+      });
+
+      await sendHireNotification(targetEmail, {
+        name: user?.name || "Aarav Patel",
+        email: user?.email || "resident@nearnest.com",
+        phone: user?.phone || "+91 98765 43210",
+        society: user?.society || "Ajeenkya Residency",
+        unit: address,
+        location: address,
+        address,
+        providerName: targetName,
+        serviceCategory: targetCategory,
+        serviceRequired: notes,
+        notes,
+      });
+
+      toast.success(`Order sent to ${targetName}! They can accept your request when available.`);
+    } catch (err) {
+      console.error("Booking error:", err);
+    }
+
     setBookingSuccess(true);
     setTimeout(() => {
       setBookingSuccess(false);
       setBookingBusiness(null);
       setHiringService(null);
       setBookingHotel(null);
-    }, 2000);
+      setBookTaskNotes("");
+    }, 1800);
   };
 
   return (
@@ -486,13 +531,15 @@ function BusinessesContent() {
             </button>
           </div>
 
-          <Button 
-            onClick={() => setIsRegisterModalOpen(true)}
-            className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
-          >
-            <Plus size={16} />
-            <span>List Place</span>
-          </Button>
+          {(user?.role === 'BUSINESS' || user?.role === 'ADMIN') && (
+            <Button 
+              onClick={() => setIsRegisterModalOpen(true)}
+              className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
+            >
+              <Plus size={16} />
+              <span>List Place</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1171,26 +1218,39 @@ function BusinessesContent() {
               ) : (
                 <form onSubmit={handleBookSubmit} className="p-5 space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-text-primary mb-1">Service or Visit Type</label>
-                    <select required className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary">
-                      <option value="consultation">General Consultation & Visit</option>
-                      <option value="service1">Standard Service Package</option>
-                      <option value="premium">Full Service & Reservation</option>
-                    </select>
+                    <label className="block text-xs font-medium text-text-primary mb-1">Order / Service Request Details</label>
+                    <input
+                      required
+                      type="text"
+                      value={bookTaskNotes}
+                      onChange={(e) => setBookTaskNotes(e.target.value)}
+                      placeholder="e.g. Need 2L fresh milk & vegetables, or book a visit..."
+                      className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary"
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-text-primary mb-1">Date</label>
-                      <input required type="date" className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary" />
+                      <input required type="date" value={bookDate} onChange={(e) => setBookDate(e.target.value)} className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-primary mb-1">Time Slot</label>
-                      <input required type="time" className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary" />
+                      <input required type="time" value={bookTime} onChange={(e) => setBookTime(e.target.value)} className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary" />
                     </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-text-primary mb-1">Your Flat / Delivery Address</label>
+                    <input
+                      type="text"
+                      value={bookAddress}
+                      onChange={(e) => setBookAddress(e.target.value)}
+                      placeholder={user?.unit || "Unit 402, Tower B, Ajeenkya Residency"}
+                      className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none text-text-primary"
+                    />
                   </div>
                   <div className="pt-2">
                     <Button type="submit" className="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-medium shadow-sm">
-                      Confirm Visit
+                      Send Order / Confirm Visit
                     </Button>
                   </div>
                 </form>
@@ -1232,21 +1292,21 @@ function BusinessesContent() {
                 <form onSubmit={handleBookSubmit} className="p-5 space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-text-primary mb-1">Service Task Description</label>
-                    <input required type="text" placeholder="e.g. Electrical wiring, pipe leak, AC service..." className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
+                    <input required type="text" value={bookTaskNotes} onChange={(e) => setBookTaskNotes(e.target.value)} placeholder="e.g. Electrical wiring, pipe leak, AC service..." className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-text-primary mb-1">Date</label>
-                      <input required type="date" className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
+                      <input required type="date" value={bookDate} onChange={(e) => setBookDate(e.target.value)} className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-primary mb-1">Time</label>
-                      <input required type="time" className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
+                      <input required type="time" value={bookTime} onChange={(e) => setBookTime(e.target.value)} className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
                     </div>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-text-primary mb-1">Your Address & Unit</label>
-                    <input required type="text" placeholder="e.g. Apt 4B, 120 Main St..." className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
+                    <input required type="text" value={bookAddress} onChange={(e) => setBookAddress(e.target.value)} placeholder={user?.unit || "e.g. Apt 4B, 120 Main St..."} className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none text-text-primary" />
                   </div>
                   <div className="pt-2">
                     <Button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-sm">

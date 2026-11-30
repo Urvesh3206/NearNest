@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AuthUser, UserRole } from '@/types';
+import { getBrowserLiveCoordinates, reverseGeocode } from '@/lib/geo';
 import toast from 'react-hot-toast';
 
 export const DEMO_PROFILES: Record<UserRole, AuthUser> = {
@@ -32,15 +33,10 @@ export const DEMO_PROFILES: Record<UserRole, AuthUser> = {
     photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop',
     coverURL: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=1600&auto=format&fit=crop',
     role: 'RESIDENT',
-    bio: 'Software engineer & society resident. Interested in weekend cycling drives and central garden landscaping.',
+    bio: 'Society resident on NearNest.',
     society: 'Ajeenkya Residency',
     unit: 'Unit 402, Tower B',
     city: 'Pune, India',
-    street: 'Palm Avenue, Wing 2',
-    zip: '411047',
-    emergencyContact: 'Neha Patel (Spouse)',
-    emergencyPhone: '+91 98765 00000',
-    interests: ['Cycling', 'Community Gardening', 'Badminton', 'Society Events'],
     joinedDate: 'March 2024',
   },
   BUSINESS: {
@@ -51,13 +47,12 @@ export const DEMO_PROFILES: Record<UserRole, AuthUser> = {
     photoURL: 'https://images.unsplash.com/photo-1542838132-92c53300491e?q=80&w=400&auto=format&fit=crop',
     coverURL: 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?q=80&w=1600&auto=format&fit=crop',
     role: 'BUSINESS',
-    bio: 'Owner & Operator at Green Mart Organics. Providing fresh farm vegetables, dairy, and groceries with 15-min society delivery.',
+    bio: 'Verified Business Owner on NearNest.',
     society: 'Ajeenkya Commercial Complex',
     unit: 'Shop No. 12, Ground Floor',
     city: 'Pune, India',
     businessName: 'Green Mart Organic Groceries',
     businessCategory: 'Grocery & Daily Essentials',
-    interests: ['Organic Produce', 'Doorstep Delivery', 'Retail Commerce'],
     joinedDate: 'June 2024',
   },
   SERVICE_PROVIDER: {
@@ -68,21 +63,36 @@ export const DEMO_PROFILES: Record<UserRole, AuthUser> = {
     photoURL: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=80&w=400&auto=format&fit=crop',
     coverURL: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?q=80&w=1600&auto=format&fit=crop',
     role: 'SERVICE_PROVIDER',
-    bio: 'Government Licensed Master Electrician. 8+ years experience in MCB repair, appliance wiring, and inverter installations.',
+    bio: 'Verified Service Professional on NearNest.',
     society: 'Sector 14 Service Hub',
     unit: 'Service Zone A',
     city: 'Pune, India',
     serviceCategory: 'Electrician & Home Appliances',
     hourlyRate: '₹299/visit',
-    interests: ['Home Electricals', 'Emergency Wiring', 'Appliance Servicing'],
     joinedDate: 'August 2024',
   },
 };
+
+export interface AuthActionResult {
+  success: boolean;
+  user?: AuthUser;
+  error?: string;
+}
 
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, name?: string, role?: UserRole) => void;
+  loginWithCredentials: (email: string, password: string) => Promise<AuthActionResult>;
+  signupWithCredentials: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    phone?: string;
+    society?: string;
+    unit?: string;
+  }) => Promise<AuthActionResult>;
   loginWithGoogle: () => Promise<void>;
   updateProfile: (updatedData: Partial<AuthUser>) => void;
   switchRole: (role: UserRole) => void;
@@ -94,99 +104,177 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType>({
-  user: DEMO_PROFILES.ADMIN,
+  user: null,
   loading: false,
   login: () => {},
+  loginWithCredentials: async () => ({ success: false }),
+  signupWithCredentials: async () => ({ success: false }),
   loginWithGoogle: async () => {},
   updateProfile: () => {},
   switchRole: () => {},
   logout: () => {},
-  isAdmin: true,
+  isAdmin: false,
   isResident: false,
   isBusiness: false,
   isServiceProvider: false,
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const [user, setUser] = useState<AuthUser | null>(DEMO_PROFILES.ADMIN);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Helper to sync role with cookie for Next.js middleware route protection
-  const syncCookie = (role: UserRole) => {
+  const syncCookie = (role: UserRole | null) => {
     if (typeof document !== 'undefined') {
-      document.cookie = `user_role=${role}; path=/; max-age=31536000; SameSite=Lax`;
+      if (role) {
+        document.cookie = `user_role=${role}; path=/; max-age=31536000; SameSite=Lax`;
+      } else {
+        document.cookie = `user_role=; path=/; max-age=0; SameSite=Lax`;
+      }
     }
   };
 
-  // Initialize from localStorage
+  const persistSession = (authUser: AuthUser) => {
+    localStorage.removeItem('nearnest_logged_out');
+    localStorage.setItem('nearnest_profile', JSON.stringify(authUser));
+    setUser(authUser);
+    syncCookie(authUser.role);
+  };
+
+  const syncLiveLocationForUser = async (authUser: AuthUser) => {
+    try {
+      const coords = await getBrowserLiveCoordinates();
+      const geo = await reverseGeocode(coords.lat, coords.lng);
+      const areaName = geo.neighborhood || geo.city || '';
+      const cityName = geo.city || '';
+      const liveCity =
+        areaName && cityName && areaName !== cityName
+          ? `${areaName}, ${cityName}`
+          : cityName || areaName || geo.formattedName;
+
+      if (liveCity) {
+        setUser((prev) => {
+          if (!prev || prev.email !== authUser.email) return prev;
+          const updated = { ...prev, city: liveCity };
+          localStorage.setItem('nearnest_profile', JSON.stringify(updated));
+          fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'update', email: updated.email, updates: { city: liveCity } }),
+          }).catch(() => {});
+          return updated;
+        });
+      }
+    } catch {
+      // Ignore if user denies location or offline
+    }
+  };
+
   useEffect(() => {
     try {
       const isLoggedOut = localStorage.getItem('nearnest_logged_out') === 'true';
       if (isLoggedOut) {
         setUser(null);
-        if (typeof document !== 'undefined') {
-          document.cookie = `user_role=; path=/; max-age=0; SameSite=Lax`;
-        }
+        syncCookie(null);
       } else {
         const stored = localStorage.getItem('nearnest_profile');
         if (stored) {
           const parsed = JSON.parse(stored);
           setUser(parsed);
-          syncCookie(parsed.role || 'ADMIN');
+          syncCookie(parsed.role || 'RESIDENT');
+          syncLiveLocationForUser(parsed);
         } else {
-          // Default first-time experience as ADMIN
-          localStorage.setItem('nearnest_profile', JSON.stringify(DEMO_PROFILES.ADMIN));
-          setUser(DEMO_PROFILES.ADMIN);
-          syncCookie('ADMIN');
+          setUser(null);
+          syncCookie(null);
         }
       }
     } catch (e) {
-      console.warn("localStorage profile parse error:", e);
-      setUser(DEMO_PROFILES.ADMIN);
-      syncCookie('ADMIN');
+      console.warn('localStorage profile parse error:', e);
+      setUser(null);
+      syncCookie(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const loginWithCredentials = async (email: string, password: string): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.user) {
+        return { success: false, error: data.error || 'Invalid email or password.' };
+      }
+      persistSession(data.user);
+      syncLiveLocationForUser(data.user);
+      toast.success(`Welcome back, ${data.user.name}!`);
+      return { success: true, user: data.user };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Unable to reach authentication server.' };
+    }
+  };
+
+  const signupWithCredentials = async (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    phone?: string;
+    society?: string;
+    unit?: string;
+  }): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'signup', ...payload }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.user) {
+        return { success: false, error: data.error || 'Signup failed.' };
+      }
+      persistSession(data.user);
+      syncLiveLocationForUser(data.user);
+      toast.success(`Account created & saved! Welcome, ${data.user.name}`);
+      return { success: true, user: data.user };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Unable to save account to database.' };
+    }
+  };
+
   const login = (email: string, name?: string, role: UserRole = 'RESIDENT') => {
-    // If admin email is used, automatically grant super admin role
-    const isAdminEmail = email.toLowerCase().includes('urvesh') || email.toLowerCase().includes('admin');
-    const finalRole: UserRole = isAdminEmail ? 'ADMIN' : role;
-
-    const profileTemplate = DEMO_PROFILES[finalRole] || DEMO_PROFILES.RESIDENT;
-
-    const cleanName = name && name.trim().length > 0 
-      ? name.trim() 
-      : email.split('@')[0].replace(/[0-9_.-]+/g, ' ').trim().replace(/\b\w/g, l => l.toUpperCase()) || 'Resident';
+    const cleanName =
+      name && name.trim().length > 0
+        ? name.trim()
+        : email.split('@')[0].replace(/[0-9_.-]+/g, ' ').trim().replace(/\b\w/g, (l) => l.toUpperCase()) ||
+          'Member';
 
     const newUser: AuthUser = {
-      ...profileTemplate,
       uid: `usr_${Date.now()}`,
       email,
       name: cleanName,
-      role: finalRole,
+      role,
+      joinedDate: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
     };
-
-    localStorage.removeItem('nearnest_logged_out');
-    setUser(newUser);
-    localStorage.setItem('nearnest_profile', JSON.stringify(newUser));
-    syncCookie(finalRole);
-    toast.success(`Logged in as ${finalRole}: ${cleanName}`);
+    persistSession(newUser);
   };
 
   const loginWithGoogle = async () => {
-    login('urveshrane3206@gmail.com', 'Urvesh Rane', 'ADMIN');
+    toast.error('Please use your saved email & password to sign in.');
   };
 
+  // ONLY ADMIN users can switch between interfaces / roles
   const switchRole = (newRole: UserRole) => {
+    if (user?.role !== 'ADMIN') {
+      toast.error('Access denied: Only Admin users can switch interfaces.');
+      return;
+    }
     const profile = DEMO_PROFILES[newRole];
     if (profile) {
-      localStorage.removeItem('nearnest_logged_out');
-      setUser(profile);
-      localStorage.setItem('nearnest_profile', JSON.stringify(profile));
-      syncCookie(newRole);
-      toast.success(`Active Persona switched to: ${newRole} (${profile.name})`, {
+      persistSession(profile);
+      toast.success(`Admin Preview switched to: ${newRole}`, {
         icon: newRole === 'ADMIN' ? '👑' : newRole === 'BUSINESS' ? '🏪' : newRole === 'SERVICE_PROVIDER' ? '🔧' : '🏡',
       });
     }
@@ -194,35 +282,36 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const updateProfile = (updatedData: Partial<AuthUser>) => {
     setUser((prev) => {
-      const updated = {
-        ...(prev || DEMO_PROFILES.ADMIN),
-        ...updatedData,
-      };
-      localStorage.removeItem('nearnest_logged_out');
+      if (!prev) return prev;
+      const updated = { ...prev, ...updatedData };
       localStorage.setItem('nearnest_profile', JSON.stringify(updated));
       if (updated.role) syncCookie(updated.role);
+
+      // Sync profile update to database in background
+      fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update', email: updated.email, updates: updatedData }),
+      }).catch(() => {});
+
       return updated;
     });
-    toast.success('Profile updated successfully!');
+    toast.success('Profile updated & saved!');
   };
 
   const logout = () => {
-    // Clear user session completely
     setUser(null);
     localStorage.removeItem('nearnest_profile');
     localStorage.setItem('nearnest_logged_out', 'true');
-    if (typeof document !== 'undefined') {
-      document.cookie = `user_role=; path=/; max-age=0; SameSite=Lax`;
-    }
+    syncCookie(null);
     toast.success('You have been logged out successfully.');
-    // Redirect to login page
     if (typeof window !== 'undefined') {
       window.location.href = '/login';
     }
   };
 
   const role = user?.role || 'RESIDENT';
-  const isAdmin = role === 'ADMIN';
+  const isAdmin = user?.role === 'ADMIN';
   const isResident = role === 'RESIDENT';
   const isBusiness = role === 'BUSINESS';
   const isServiceProvider = role === 'SERVICE_PROVIDER';
@@ -233,6 +322,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         user,
         loading,
         login,
+        loginWithCredentials,
+        signupWithCredentials,
         loginWithGoogle,
         updateProfile,
         switchRole,

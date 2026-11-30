@@ -41,7 +41,12 @@ export function RoleSwitcher() {
   const { user, switchRole } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
 
-  const currentRole = user?.role || 'RESIDENT';
+  // Only Admin users are allowed to switch interfaces/accounts
+  if (user?.role !== 'ADMIN') {
+    return null;
+  }
+
+  const currentRole = user.role;
   const currentInfo = ROLES_INFO.find((r) => r.role === currentRole) || ROLES_INFO[0];
 
   // Close on Escape key press

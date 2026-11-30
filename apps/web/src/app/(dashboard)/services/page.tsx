@@ -239,7 +239,7 @@ function ServicesContent() {
   const [isSearchingPlaces, setIsSearchingPlaces] = useState<boolean>(false);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState<boolean>(false);
   const [isLocating, setIsLocating] = useState<boolean>(false);
-  const [maxRadiusKm, setMaxRadiusKm] = useState<number>(3); // Default 3 km (Local Area)
+  const [maxRadiusKm, setMaxRadiusKm] = useState<number>(3); // Strict 3 km immediate nearby area
   const [displayType, setDisplayType] = useState<"cards" | "map">("cards"); // Strict Cards view by default!
 
   // Form state for adding provider
@@ -296,9 +296,10 @@ function ServicesContent() {
     loadServices();
   }, []);
 
-  // Live real place search debounce using OpenStreetMap Nominatim
+  // Live real place search debounce using OpenStreetMap Nominatim (only when user types)
+  const [userTypedLocation, setUserTypedLocation] = useState(false);
   useEffect(() => {
-    if (!locationInput.trim() || locationInput.length < 2) {
+    if (!userTypedLocation || !locationInput.trim() || locationInput.length < 2) {
       setPlaceSuggestions([]);
       return;
     }
@@ -308,11 +309,28 @@ function ServicesContent() {
       const results = await searchWorldwidePlaces(locationInput);
       setPlaceSuggestions(results);
       setIsSearchingPlaces(false);
-      setIsSuggestionsOpen(true);
+      if (results.length > 0) setIsSuggestionsOpen(true);
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [locationInput]);
+  }, [locationInput, userTypedLocation]);
+
+  // Auto-detect Resident's nearby location on mount if no explicit location param
+  useEffect(() => {
+    if (!initialLocation) {
+      getBrowserLiveCoordinates()
+        .then(async (coords) => {
+          setCurrentCoords({ lat: coords.lat, lng: coords.lng });
+          const geo = await reverseGeocode(coords.lat, coords.lng);
+          const name = geo.neighborhood || geo.city || geo.formattedName;
+          if (name) {
+            setActiveLocationName(name);
+            setLocationInput(geo.formattedAddress || name);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialLocation]);
 
   // Initial geocode if location param provided
   useEffect(() => {
@@ -335,6 +353,7 @@ function ServicesContent() {
 
       const geo = await reverseGeocode(coords.lat, coords.lng);
       const name = geo.neighborhood || geo.city || `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`;
+      setUserTypedLocation(false);
       setActiveLocationName(name);
       setLocationInput(geo.formattedAddress || name);
       toast.success("Live GPS acquired! Showing closest nearby specialists.", { icon: "📍" });
@@ -349,6 +368,7 @@ function ServicesContent() {
   const handleSelectPlace = (place: GeocodedPlace) => {
     setCurrentCoords({ lat: place.lat, lng: place.lng });
     const name = place.name || place.displayName.split(",")[0];
+    setUserTypedLocation(false);
     setActiveLocationName(name);
     setLocationInput(place.displayName);
     setIsSuggestionsOpen(false);
@@ -518,12 +538,8 @@ function ServicesContent() {
     isCustom: false,
   }));
 
-  // Combine with custom services and base static providers
-  const allProvidersList = [
-    ...customServices,
-    ...baseDynamicProviders,
-    ...PROVIDERS.map(p => ({ ...p, id: `base-${p.id}` }))
-  ];
+  // Show ONLY real database-registered service providers (no random/mock providers)
+  const allProvidersList = [...customServices];
 
   // Deduplicate by name
   const uniqueProviders = Array.from(
@@ -532,9 +548,10 @@ function ServicesContent() {
 
   // Compute real dynamic Haversine distance from current active coordinates
   const providersWithProximity = uniqueProviders.map((provider) => {
-    const pCoords = provider.lat && provider.lng
-      ? { lat: provider.lat, lng: provider.lng }
-      : { lat: currentCoords.lat + 0.002, lng: currentCoords.lng + 0.002 };
+    const pCoords =
+      typeof provider.lat === 'number' && typeof provider.lng === 'number'
+        ? { lat: provider.lat, lng: provider.lng }
+        : { lat: DEFAULT_LAT, lng: DEFAULT_LNG };
 
     const distanceKm = calculateHaversineKm(currentCoords.lat, currentCoords.lng, pCoords.lat, pCoords.lng);
 
@@ -665,22 +682,26 @@ function ServicesContent() {
             </button>
           </div>
 
-          <Button 
-            onClick={() => setIsEmailModalOpen(true)}
-            variant="outline"
-            className="flex items-center gap-1.5 rounded-xl shadow-sm text-xs py-2 px-3.5 border-border-hairline bg-surface hover:bg-surface-subtle text-text-primary"
-          >
-            <Mail size={15} className="text-brand-500" />
-            <span>Email Setup</span>
-          </Button>
+          {(user?.role === 'SERVICE_PROVIDER' || user?.role === 'ADMIN') && (
+            <>
+              <Button 
+                onClick={() => setIsEmailModalOpen(true)}
+                variant="outline"
+                className="flex items-center gap-1.5 rounded-xl shadow-sm text-xs py-2 px-3.5 border-border-hairline bg-surface hover:bg-surface-subtle text-text-primary"
+              >
+                <Mail size={15} className="text-brand-500" />
+                <span>Email Setup</span>
+              </Button>
 
-          <Button 
-            onClick={() => setIsJoinModalOpen(true)}
-            className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
-          >
-            <Plus size={16} />
-            <span>Join as Provider</span>
-          </Button>
+              <Button 
+                onClick={() => setIsJoinModalOpen(true)}
+                className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
+              >
+                <Plus size={16} />
+                <span>Join as Provider</span>
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -693,7 +714,10 @@ function ServicesContent() {
             <input 
               type="text"
               value={locationInput}
-              onChange={(e) => setLocationInput(e.target.value)}
+              onChange={(e) => {
+                setUserTypedLocation(true);
+                setLocationInput(e.target.value);
+              }}
               onFocus={() => { if (placeSuggestions.length > 0) setIsSuggestionsOpen(true); }}
               placeholder="Search any real location, hotel, street or city (e.g. Bandra Mumbai, Times Square NY, London)..."
               className="w-full pl-11 pr-32 py-3 bg-canvas border border-border-hairline rounded-2xl text-text-primary text-sm focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-inner"

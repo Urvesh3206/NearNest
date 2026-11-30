@@ -6,6 +6,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { UserRole } from '@/types';
 import { ShieldAlert, Lock, ArrowRight, UserCheck, ShieldCheck, Home } from 'lucide-react';
 import { Button, Card, Badge } from '@/components/ui';
+import { getRoleHomeRoute, getRoleProfileRoute } from '@/lib/roleRoutes';
 
 interface RoleGuardProps {
   allowedRoles: UserRole[];
@@ -74,20 +75,17 @@ export function RoleGuard({
 
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href="/feed" className="w-full sm:w-auto">
+          <Link href={getRoleHomeRoute(currentRole)} className="w-full sm:w-auto">
             <Button variant="outline" className="w-full justify-center text-xs rounded-xl">
-              <Home className="w-4 h-4 mr-1.5" /> Back to Resident Home
+              <Home className="w-4 h-4 mr-1.5" /> Go to My Workspace
             </Button>
           </Link>
 
-          {/* Quick Switch for Admin Demonstration */}
-          <Button
-            onClick={() => switchRole('ADMIN')}
-            className="w-full sm:w-auto bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl shadow-md flex items-center justify-center gap-1.5"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Switch to Admin Mode</span>
-          </Button>
+          <Link href={getRoleProfileRoute(currentRole)} className="w-full sm:w-auto">
+            <Button className="w-full justify-center bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl shadow-md">
+              <UserCheck className="w-4 h-4 mr-1.5" /> Open My Profile
+            </Button>
+          </Link>
         </div>
       </Card>
     </div>
