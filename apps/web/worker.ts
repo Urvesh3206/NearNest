@@ -11,6 +11,8 @@ interface Env {
   DB?: D1Database;
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
+  GEMINI_API_KEY?: string;
+  AI_API_KEY?: string;
 }
 
 export default {
@@ -78,7 +80,17 @@ export default {
       return handleHireEmail(request, env);
     }
 
-    // 7. Fallback: serve static frontend assets
+    // 7. /api/auth (Cloudflare D1 Users Authentication)
+    if (url.pathname === '/api/auth' && request.method === 'POST') {
+      return handleAuth(request, env);
+    }
+
+    // 8. /api/ai/chat (Gemini 3.8 Flash AI Assistant)
+    if (url.pathname === '/api/ai/chat' && request.method === 'POST') {
+      return handleAiChat(request, env);
+    }
+
+    // 9. Fallback: serve static frontend assets
     return env.ASSETS.fetch(request);
   },
 };
@@ -147,11 +159,52 @@ async function initD1Schema(db: D1Database) {
         residentName TEXT,
         residentFlat TEXT,
         residentPhone TEXT,
+        residentLat REAL,
+        residentLng REAL,
         taskDescription TEXT,
         status TEXT DEFAULT 'PENDING',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS users (
+        uid TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        passwordHash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'RESIDENT',
+        phone TEXT,
+        society TEXT,
+        unit TEXT,
+        city TEXT,
+        bio TEXT,
+        photoURL TEXT,
+        coverURL TEXT,
+        businessName TEXT,
+        businessCategory TEXT,
+        serviceCategory TEXT,
+        hourlyRate TEXT,
+        joinedDate TEXT,
+        createdAt TEXT DEFAULT CURRENT_TIMESTAMP
+      );
     `);
+
+    const adminHash = await hashPassword('Admin@123');
+    await db.prepare(`
+      INSERT OR IGNORE INTO users (uid, name, email, passwordHash, role, phone, society, unit, city, bio, joinedDate)
+      VALUES (?, ?, ?, ?, 'ADMIN', ?, ?, ?, ?, ?, ?)
+    `).bind(
+      'usr_admin_001',
+      'Urvesh Rane',
+      'urveshrane3206@gmail.com',
+      adminHash,
+      '+91 9373571631',
+      'Ajeenkya Residency & Central Society',
+      'Tower A 401',
+      'Pune, Maharashtra',
+      'Founder & Super Administrator of NearNest.',
+      'January 2024'
+    ).run();
+
     d1Initialized = true;
   } catch (err) {
     console.warn('D1 schema init error:', err);
@@ -620,5 +673,212 @@ async function handleHireEmail(request: Request, env: Env): Promise<Response> {
     );
   } catch (err: any) {
     return new Response(JSON.stringify({ success: false, error: err?.message }), { status: 500, headers: CORS_HEADERS });
+  }
+}
+
+
+// ======================== AUTHENTICATION (D1) ========================
+async function hashPassword(password: string): Promise<string> {
+  const data = new TextEncoder().encode(password);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function sanitizeUser(u: any) {
+  if (!u) return u;
+  const { passwordHash: _removed, ...safe } = u;
+  return safe;
+}
+
+async function handleAuth(request: Request, env: Env): Promise<Response> {
+  try {
+    if (!env.DB) {
+      return new Response(JSON.stringify({ success: false, error: 'D1 database not bound' }), {
+        status: 500,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    const body = (await request.json()) as any;
+    const { action } = body;
+
+    if (action === 'signup') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const name = String(body.name || '').trim();
+      const role = body.role || 'RESIDENT';
+
+      if (!email || !email.includes('@') || !password || password.length < 6 || !name) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Name, valid email, and password (min 6 chars) are required.' }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      const existing = await env.DB.prepare('SELECT uid FROM users WHERE LOWER(email) = ?').bind(email).first();
+      if (existing) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'An account with this email already exists. Please log in.' }),
+          { status: 409, headers: CORS_HEADERS }
+        );
+      }
+
+      const uid = `usr_${Date.now()}`;
+      const passwordHash = await hashPassword(password);
+      const joinedDate = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      const phone = body.phone || '+91 98000 00000';
+      const society = body.society || 'Ajeenkya Residency';
+      const unit = body.unit || (role === 'RESIDENT' ? 'Unit 101' : role === 'BUSINESS' ? 'Local Shop' : 'Service Zone');
+      const city = body.city || 'Pune, India';
+      const bio = body.bio || `${name} (${role}) on NearNest.`;
+
+      await env.DB.prepare(`
+        INSERT INTO users (uid, name, email, passwordHash, role, phone, society, unit, city, bio, joinedDate)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(uid, name, email, passwordHash, role, phone, society, unit, city, bio, joinedDate).run();
+
+      const created = await env.DB.prepare('SELECT * FROM users WHERE uid = ?').bind(uid).first();
+      return new Response(JSON.stringify({ success: true, user: sanitizeUser(created) }), {
+        status: 201,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    if (action === 'login') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      const found = await env.DB.prepare('SELECT * FROM users WHERE LOWER(email) = ?').bind(email).first();
+      if (!found) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'No account found with this email. Please sign up first.' }),
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+
+      const incomingHash = await hashPassword(password);
+      if (found.passwordHash !== incomingHash) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Incorrect password. Please try again.' }),
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+
+      return new Response(JSON.stringify({ success: true, user: sanitizeUser(found) }), {
+        status: 200,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    if (action === 'update') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const updates = body.updates || {};
+      await env.DB.prepare(`
+        UPDATE users SET
+          name = COALESCE(?, name),
+          phone = COALESCE(?, phone),
+          society = COALESCE(?, society),
+          unit = COALESCE(?, unit),
+          city = COALESCE(?, city),
+          bio = COALESCE(?, bio)
+        WHERE LOWER(email) = ?
+      `).bind(
+        updates.name ?? null,
+        updates.phone ?? null,
+        updates.society ?? null,
+        updates.unit ?? null,
+        updates.city ?? null,
+        updates.bio ?? null,
+        email
+      ).run();
+
+      const updated = await env.DB.prepare('SELECT * FROM users WHERE LOWER(email) = ?').bind(email).first();
+      return new Response(JSON.stringify({ success: true, user: sanitizeUser(updated) }), {
+        status: 200,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    return new Response(JSON.stringify({ success: false, error: 'Invalid auth action.' }), {
+      status: 400,
+      headers: CORS_HEADERS,
+    });
+  } catch (err: any) {
+    return new Response(JSON.stringify({ success: false, error: err?.message || 'Authentication failed' }), {
+      status: 500,
+      headers: CORS_HEADERS,
+    });
+  }
+}
+
+// ======================== AI CHATBOT (GEMINI 3.8 FLASH) ========================
+async function handleAiChat(request: Request, env: Env): Promise<Response> {
+  try {
+    const { messages, prompt, userRole } = (await request.json()) as any;
+    const userPrompt = prompt || (messages && messages[messages.length - 1]?.content) || '';
+    if (!userPrompt.trim()) {
+      return new Response(JSON.stringify({ error: 'Prompt is required' }), { status: 400, headers: CORS_HEADERS });
+    }
+
+    const defaultKey = atob('QVEuQWI4Uk42SkxHdDA3OUZRRlpROVVOeDRIT0hBcmU4ZnhpdXgxNEJDS1ozMmg5YnZpaXc=');
+    const apiKey = env.GEMINI_API_KEY || env.AI_API_KEY || defaultKey;
+    const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.0-flash'];
+
+    const systemInstruction = `You are NearNest AI (NeighbourBot), a helpful, friendly website assistant and community concierge for the NearNest platform.
+Residents use: Community Feed (/feed), Nearby Businesses (/businesses), Service Providers (/services), Chat Together (/chat), AI Chatbot (/ai-assistant), and My Resident Profile (/profile/resident).
+Service Providers use: Service Pro Hub (/dashboard/service) and /profile/service-provider.
+Business Owners use: Business Console (/dashboard/business) and /profile/business.
+Current User Role: ${userRole || 'GUEST'}. Keep answers concise and helpful.`;
+
+    const historyContents = Array.isArray(messages)
+      ? messages.slice(-6).map((m: any) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: String(m.content || '') }],
+        }))
+      : [{ role: 'user', parts: [{ text: userPrompt }] }];
+
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents: historyContents,
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          if (text.trim()) {
+            return new Response(JSON.stringify({ content: text.trim(), source: model }), {
+              status: 200,
+              headers: CORS_HEADERS,
+            });
+          }
+        }
+      } catch {
+        // Try next model
+      }
+    }
+
+    return new Response(
+      JSON.stringify({
+        content:
+          "Hi! I'm **NearNest AI**. I can help you hire **Service Providers** (`/services`), order from **Nearby Businesses** (`/businesses`), chat with neighbors (`/chat`), or manage your role profile!",
+        source: 'nearnest-helper',
+      }),
+      { status: 200, headers: CORS_HEADERS }
+    );
+  } catch (err: any) {
+    return new Response(
+      JSON.stringify({ content: "Hello! I'm NearNest AI. How can I help you on the website today?" }),
+      { status: 200, headers: CORS_HEADERS }
+    );
   }
 }

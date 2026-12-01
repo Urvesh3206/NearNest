@@ -203,9 +203,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'login', email, password }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.success || !data.user) {
-        return { success: false, error: data.error || 'Invalid email or password.' };
+        return { success: false, error: data.error || `Login failed (HTTP ${res.status}).` };
       }
       persistSession(data.user);
       syncLiveLocationForUser(data.user);
@@ -231,9 +237,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'signup', ...payload }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.success || !data.user) {
-        return { success: false, error: data.error || 'Signup failed.' };
+        return { success: false, error: data.error || `Signup failed (HTTP ${res.status}).` };
       }
       persistSession(data.user);
       syncLiveLocationForUser(data.user);
