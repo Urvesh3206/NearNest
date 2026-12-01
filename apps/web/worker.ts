@@ -102,10 +102,52 @@ const CORS_HEADERS = {
 
 let d1Initialized = false;
 
+async function ensureUsersTable(db: D1Database) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS users (
+      uid TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      passwordHash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'RESIDENT',
+      phone TEXT,
+      society TEXT,
+      unit TEXT,
+      city TEXT,
+      bio TEXT,
+      photoURL TEXT,
+      coverURL TEXT,
+      businessName TEXT,
+      businessCategory TEXT,
+      serviceCategory TEXT,
+      hourlyRate TEXT,
+      joinedDate TEXT,
+      createdAt TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  const adminHash = await hashPassword('Admin@123');
+  await db.prepare(`
+    INSERT OR IGNORE INTO users (uid, name, email, passwordHash, role, phone, society, unit, city, bio, joinedDate)
+    VALUES (?, ?, ?, ?, 'ADMIN', ?, ?, ?, ?, ?, ?)
+  `).bind(
+    'usr_admin_001',
+    'Urvesh Rane',
+    'urveshrane3206@gmail.com',
+    adminHash,
+    '+91 9373571631',
+    'Ajeenkya Residency & Central Society',
+    'Tower A 401',
+    'Pune, Maharashtra',
+    'Founder & Super Administrator of NearNest.',
+    'January 2024'
+  ).run();
+}
+
 async function initD1Schema(db: D1Database) {
   if (d1Initialized) return;
   try {
-    await db.exec(`
+    await db.prepare(`
       CREATE TABLE IF NOT EXISTS services (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -128,8 +170,10 @@ async function initD1Schema(db: D1Database) {
         availableToday INTEGER DEFAULT 1,
         submittedBy TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
+      )
+    `).run();
 
+    await db.prepare(`
       CREATE TABLE IF NOT EXISTS businesses (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -149,8 +193,10 @@ async function initD1Schema(db: D1Database) {
         rating REAL DEFAULT 4.8,
         reviews INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
+      )
+    `).run();
 
+    await db.prepare(`
       CREATE TABLE IF NOT EXISTS bookings (
         id TEXT PRIMARY KEY,
         providerId TEXT,
@@ -164,47 +210,10 @@ async function initD1Schema(db: D1Database) {
         taskDescription TEXT,
         status TEXT DEFAULT 'PENDING',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
+      )
+    `).run();
 
-      CREATE TABLE IF NOT EXISTS users (
-        uid TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT UNIQUE NOT NULL,
-        passwordHash TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'RESIDENT',
-        phone TEXT,
-        society TEXT,
-        unit TEXT,
-        city TEXT,
-        bio TEXT,
-        photoURL TEXT,
-        coverURL TEXT,
-        businessName TEXT,
-        businessCategory TEXT,
-        serviceCategory TEXT,
-        hourlyRate TEXT,
-        joinedDate TEXT,
-        createdAt TEXT DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
-
-    const adminHash = await hashPassword('Admin@123');
-    await db.prepare(`
-      INSERT OR IGNORE INTO users (uid, name, email, passwordHash, role, phone, society, unit, city, bio, joinedDate)
-      VALUES (?, ?, ?, ?, 'ADMIN', ?, ?, ?, ?, ?, ?)
-    `).bind(
-      'usr_admin_001',
-      'Urvesh Rane',
-      'urveshrane3206@gmail.com',
-      adminHash,
-      '+91 9373571631',
-      'Ajeenkya Residency & Central Society',
-      'Tower A 401',
-      'Pune, Maharashtra',
-      'Founder & Super Administrator of NearNest.',
-      'January 2024'
-    ).run();
-
+    await ensureUsersTable(db);
     d1Initialized = true;
   } catch (err) {
     console.warn('D1 schema init error:', err);
@@ -701,6 +710,7 @@ async function handleAuth(request: Request, env: Env): Promise<Response> {
       });
     }
 
+    await ensureUsersTable(env.DB);
     const body = (await request.json()) as any;
     const { action } = body;
 
