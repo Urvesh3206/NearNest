@@ -57,7 +57,7 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
   { href: '/events', icon: Calendar, label: 'Events', allowedRoles: ['RESIDENT', 'ADMIN'] },
   { href: '/marketplace', icon: ShoppingBag, label: 'Marketplace', allowedRoles: ['RESIDENT', 'BUSINESS', 'ADMIN'] },
   { href: '/notices', icon: Bell, label: 'Notices', allowedRoles: ['RESIDENT', 'SERVICE_PROVIDER', 'BUSINESS', 'ADMIN'] },
-  { href: '/emergency', icon: ShieldAlert, label: 'Emergency', allowedRoles: ['SERVICE_PROVIDER', 'BUSINESS', 'ADMIN'] },
+  { href: '/emergency', icon: ShieldAlert, label: 'Emergency', allowedRoles: ['RESIDENT', 'BUSINESS', 'ADMIN'] },
   { 
     href: '/admin', 
     icon: Shield, 
@@ -276,7 +276,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               { href: '/dashboard/service', icon: Briefcase, label: 'Orders' },
               { href: '/chat', icon: MessageCircle, label: 'Chat' },
               { href: '/notices', icon: Bell, label: 'Notices' },
-              { href: '/emergency', icon: ShieldAlert, label: 'SOS' },
               { href: '/profile/service-provider', icon: User, label: 'Profile' },
             ]
           : currentRole === 'BUSINESS'
@@ -300,6 +299,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               { href: '/services', icon: Briefcase, label: 'Services' },
               { href: '/chat', icon: MessageCircle, label: 'Chat' },
               { href: '/society', icon: Building2, label: 'Society' },
+              { href: '/emergency', icon: ShieldAlert, label: 'SOS' },
               { href: '/profile/resident', icon: User, label: 'Profile' },
             ]
         ).map((item, idx) => {
