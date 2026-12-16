@@ -18,49 +18,28 @@ export interface ServiceBookingRecord {
   createdAt: string;
 }
 
-export const INITIAL_BOOKINGS: ServiceBookingRecord[] = [
-  {
-    id: "book_sample_1",
-    residentId: "res_aarav",
-    residentName: "Aarav Patel",
-    residentFlat: "Tower B - Flat 402, Greenfield Park",
-    residentPhone: "+91 98220 11445",
-    providerId: "1",
-    providerName: "Rajesh Kumar",
-    providerCategory: "Electrician",
-    taskDescription: "Check the master bedroom wiring & sparking near switchboard. Need urgent MCB inspection.",
-    status: "PENDING",
-    createdAt: new Date(Date.now() - 1800000).toISOString(),
-  },
-  {
-    id: "book_sample_2",
-    residentId: "res_priya",
-    residentName: "Priya Sharma",
-    residentFlat: "Wing A - Flat 104, Greenfield Park",
-    residentPhone: "+91 97654 32100",
-    providerId: "1",
-    providerName: "Rajesh Kumar",
-    providerCategory: "Electrician",
-    taskDescription: "Install new smart inverter circuit and ceiling fan wiring in dining area.",
-    status: "ACCEPTED",
-    createdAt: new Date(Date.now() - 7200000).toISOString(),
-  },
-];
+export const INITIAL_BOOKINGS: ServiceBookingRecord[] = [];
+
+const SAMPLE_BOOKING_IDS = new Set(['book_sample_1', 'book_sample_2']);
 
 const STORAGE_KEY = 'nearnest_service_bookings';
 
 export function getStoredBookings(): ServiceBookingRecord[] {
-  if (typeof window === 'undefined') return INITIAL_BOOKINGS;
+  if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_BOOKINGS));
-      return INITIAL_BOOKINGS;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_BOOKINGS;
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter(
+      (b: ServiceBookingRecord) => b && !SAMPLE_BOOKING_IDS.has(b.id)
+    );
+    if (cleaned.length !== parsed.length) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
-    return INITIAL_BOOKINGS;
+    return [];
   }
 }
 

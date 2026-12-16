@@ -234,6 +234,12 @@ export default function ServiceProviderProfilePage() {
               <div className="py-8 text-center text-xs text-text-secondary">Loading work orders...</div>
             )}
 
+            {!loadingOrders && workOrders.length === 0 && (
+              <div className="py-8 text-center text-xs text-text-secondary bg-canvas rounded-2xl border border-border-hairline">
+                No incoming work orders yet. Real resident service requests will appear here.
+              </div>
+            )}
+
             <div className="space-y-3">
               {workOrders.map((order) => (
                 <div key={order.id} className="p-4 bg-canvas rounded-2xl border border-border-hairline space-y-3">
