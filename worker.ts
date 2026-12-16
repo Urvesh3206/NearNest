@@ -325,20 +325,64 @@ async function handlePostBusiness(request: Request, env: Env): Promise<Response>
 
   try {
     const body = (await request.json()) as any;
-    const { name, category, address, phone, email, hours, priceRange, coverPhoto } = body;
+    const { name, category, address, pincode, lat, lng, phone, email, hours, priceRange, coverPhoto } = body;
 
     if (!name || !category) {
       return new Response(JSON.stringify({ success: false, error: 'Name and Category are required' }), { status: 400, headers: CORS_HEADERS });
     }
 
     const id = body.id || `biz_${Date.now()}`;
+    const parsedLat = typeof lat === 'number' && !Number.isNaN(lat) ? lat : null;
+    const parsedLng = typeof lng === 'number' && !Number.isNaN(lng) ? lng : null;
+    const cleanName = name.trim();
+    const cleanCategory = category.trim();
+    const cleanAddress = address || 'NearNest Commercial Complex';
+    const cleanPhone = phone || '';
+    const cleanEmail = email || '';
+    const cleanHours = hours || '9:00 AM - 9:00 PM';
+    const cleanPriceRange = priceRange || '₹₹';
+    const cleanCover = coverPhoto || '';
 
     await env.DB.prepare(`
-      INSERT INTO businesses (id, name, category, address, phone, email, hours, priceRange, coverPhoto, verified, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPROVED')
-    `).bind(id, name.trim(), category.trim(), address || 'NearNest Commercial Complex', phone || '', email || '', hours || '9:00 AM - 9:00 PM', priceRange || '₹₹', coverPhoto || '').run();
+      INSERT INTO businesses (id, name, category, address, pincode, lat, lng, phone, email, hours, priceRange, coverPhoto, verified, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPROVED')
+    `).bind(
+      id,
+      cleanName,
+      cleanCategory,
+      cleanAddress,
+      pincode || '',
+      parsedLat,
+      parsedLng,
+      cleanPhone,
+      cleanEmail,
+      cleanHours,
+      cleanPriceRange,
+      cleanCover
+    ).run();
 
-    return new Response(JSON.stringify({ success: true, id, message: 'Business added to Cloudflare D1' }), { headers: CORS_HEADERS });
+    const business = {
+      id,
+      name: cleanName,
+      category: cleanCategory,
+      address: cleanAddress,
+      pincode: pincode || '',
+      lat: parsedLat ?? 18.606,
+      lng: parsedLng ?? 73.875,
+      phone: cleanPhone,
+      email: cleanEmail,
+      hours: cleanHours,
+      priceRange: cleanPriceRange,
+      coverPhoto: cleanCover || 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?q=80&w=800&auto=format&fit=crop',
+      openNow: true,
+      verified: true,
+      status: 'APPROVED',
+      rating: 4.8,
+      reviews: 0,
+      isCustom: true,
+    };
+
+    return new Response(JSON.stringify({ success: true, id, business, message: 'Business added to Cloudflare D1' }), { headers: CORS_HEADERS });
   } catch (err: any) {
     return new Response(JSON.stringify({ success: false, error: err?.message }), { status: 500, headers: CORS_HEADERS });
   }

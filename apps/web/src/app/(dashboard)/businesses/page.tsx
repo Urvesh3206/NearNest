@@ -13,6 +13,7 @@ import Link from "next/link";
 import { Badge, Button } from "@/components/ui";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { useAuth } from "@/providers/AuthProvider";
+import { calculateHaversineKm } from "@/app/actions/serviceProviderActions";
 import { createServiceBookingAction } from "@/actions/bookingActions";
 import { sendHireNotification } from "@/actions/hire-provider";
 import toast from "react-hot-toast";
@@ -234,7 +235,27 @@ function BusinessesContent() {
   );
 
   const baseBusinesses = stores.length > 0 ? stores : dynamicBusinesses;
-  const allBusinesses = [...customBusinesses, ...baseBusinesses];
+  const normalizedCustomBusinesses = customBusinesses.map((b) => {
+    const hasCoords = typeof b.lat === "number" && typeof b.lng === "number";
+    const dist = hasCoords
+      ? calculateHaversineKm(currentCoords.lat, currentCoords.lng, b.lat, b.lng)
+      : typeof b.distanceKm === "number"
+      ? b.distanceKm
+      : 0.5;
+    return {
+      ...b,
+      distanceKm: dist,
+      distance: `${dist.toFixed(1)} km`,
+      tagline: b.tagline || `Verified ${b.category || "Local"} business`,
+      coverPhoto:
+        b.coverPhoto ||
+        "https://images.unsplash.com/photo-1578916171728-46686eac8d58?q=80&w=800&auto=format&fit=crop",
+      logo:
+        b.logo ||
+        `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(b.name || "Shop")}&backgroundColor=059669`,
+    };
+  });
+  const allBusinesses = [...normalizedCustomBusinesses, ...baseBusinesses];
 
   // Fetch real OpenStreetMap live hotels and stores whenever coordinates change
   useEffect(() => {
@@ -351,9 +372,10 @@ function BusinessesContent() {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (
-        b.name.toLowerCase().includes(q) ||
-        b.category.toLowerCase().includes(q) ||
-        b.tagline.toLowerCase().includes(q)
+        (b.name || "").toLowerCase().includes(q) ||
+        (b.category || "").toLowerCase().includes(q) ||
+        (b.tagline || "").toLowerCase().includes(q) ||
+        (b.address || "").toLowerCase().includes(q)
       );
     }
     return true;

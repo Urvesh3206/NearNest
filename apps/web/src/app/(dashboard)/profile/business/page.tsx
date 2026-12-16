@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, ArrowRight, Check, X, Phone, MessageSquare, CheckCircle2 } from 'lucide-react';
+import { Sparkles, ArrowRight, Check, X, Phone, MessageSquare, CheckCircle2, MapPin, Store } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
+import { useAuth } from '@/providers/AuthProvider';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
+import { getBrowserLiveCoordinates, reverseGeocode, searchWorldwidePlaces } from '@/lib/geo';
 import {
   getStoredBookings,
   updateBookingStatusAction,
@@ -15,8 +17,21 @@ import {
 import toast from 'react-hot-toast';
 
 export default function BusinessProfilePage() {
-  const [businessTab, setBusinessTab] = useState<'store' | 'orders' | 'reviews' | 'contact'>('orders');
+  const { user } = useAuth();
+  const [businessTab, setBusinessTab] = useState<'orders' | 'listing' | 'store' | 'reviews' | 'contact'>('listing');
   const [isStoreOpen, setIsStoreOpen] = useState(true);
+
+  // Shop Details & Address state (saved to /api/businesses & shown in Nearby Businesses)
+  const [shopName, setShopName] = useState(user?.businessName || user?.name || '');
+  const [shopCategory, setShopCategory] = useState(user?.businessCategory || 'Grocery & Mart');
+  const [shopAddress, setShopAddress] = useState(user?.city || '');
+  const [shopCoords, setShopCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [shopPhone, setShopPhone] = useState(user?.phone || '+91 ');
+  const [shopHours, setShopHours] = useState('8:00 AM - 10:00 PM');
+  const [shopPriceRange, setShopPriceRange] = useState('₹₹');
+  const [shopTagline, setShopTagline] = useState('');
+  const [isDetectingLoc, setIsDetectingLoc] = useState(false);
+  const [isSavingShop, setIsSavingShop] = useState(false);
   const [dealTitle, setDealTitle] = useState('');
   const [dealDiscount, setDealDiscount] = useState('20% OFF');
   const [deals, setDeals] = useState([
@@ -25,6 +40,127 @@ export default function BusinessProfilePage() {
   ]);
   const [orders, setOrders] = useState<ServiceBookingRecord[]>([]);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('nearnest_my_business_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.name) setShopName(parsed.name);
+        if (parsed.category) setShopCategory(parsed.category);
+        if (parsed.address) setShopAddress(parsed.address);
+        if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+          setShopCoords({ lat: parsed.lat, lng: parsed.lng });
+        }
+        if (parsed.phone) setShopPhone(parsed.phone);
+        if (parsed.hours) setShopHours(parsed.hours);
+        if (parsed.priceRange) setShopPriceRange(parsed.priceRange);
+        if (parsed.tagline) setShopTagline(parsed.tagline);
+      } else if (user) {
+        if (user.businessName) setShopName(user.businessName);
+        if (user.businessCategory) setShopCategory(user.businessCategory);
+        if (user.city) setShopAddress(user.city);
+        if (user.phone) setShopPhone(user.phone);
+      }
+    } catch {}
+  }, [user]);
+
+  const handleDetectShopLocation = async () => {
+    setIsDetectingLoc(true);
+    try {
+      const coords = await getBrowserLiveCoordinates();
+      setShopCoords({ lat: coords.lat, lng: coords.lng });
+      const geo = await reverseGeocode(coords.lat, coords.lng);
+      const addr = geo.formattedAddress || geo.formattedName || geo.neighborhood || geo.city || '';
+      if (addr) setShopAddress(addr);
+      toast.success(`Shop location detected: ${geo.city || addr || 'GPS Locked'}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not detect GPS location.');
+    } finally {
+      setIsDetectingLoc(false);
+    }
+  };
+
+  const handleSaveShopDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shopName.trim() || !shopAddress.trim()) {
+      toast.error('Please enter your shop name and address.');
+      return;
+    }
+    setIsSavingShop(true);
+    try {
+      let finalLat = shopCoords?.lat;
+      let finalLng = shopCoords?.lng;
+
+      if (finalLat === undefined || finalLng === undefined) {
+        const places = await searchWorldwidePlaces(shopAddress);
+        if (places.length > 0) {
+          finalLat = places[0].lat;
+          finalLng = places[0].lng;
+          setShopCoords({ lat: finalLat, lng: finalLng });
+        }
+      }
+
+      const payload = {
+        name: shopName.trim(),
+        category: shopCategory,
+        address: shopAddress.trim(),
+        lat: finalLat,
+        lng: finalLng,
+        phone: shopPhone.trim() || user?.phone || '',
+        email: user?.email || '',
+        hours: shopHours.trim() || '9:00 AM - 9:00 PM',
+        priceRange: shopPriceRange,
+        tagline: shopTagline.trim() || `Verified ${shopCategory} near ${shopAddress.trim()}`,
+        owner: user?.name || shopName.trim(),
+      };
+
+      localStorage.setItem('nearnest_my_business_profile', JSON.stringify(payload));
+
+      let savedBusiness: any = {
+        id: `biz_${Date.now()}`,
+        ...payload,
+        lat: finalLat ?? 18.606,
+        lng: finalLng ?? 73.875,
+        rating: 4.8,
+        reviews: 0,
+        openNow: isStoreOpen,
+        verified: true,
+        status: 'APPROVED',
+        isCustom: true,
+      };
+
+      try {
+        const res = await fetch('/api/businesses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (res.ok && data.success && data.business) {
+          savedBusiness = data.business;
+        }
+      } catch {
+        // Offline/local fallback below
+      }
+
+      try {
+        const existingRaw = localStorage.getItem('nearnest_custom_businesses');
+        const existing = existingRaw ? JSON.parse(existingRaw) : [];
+        const updated = [
+          savedBusiness,
+          ...(Array.isArray(existing) ? existing.filter((b: any) => b.name !== savedBusiness.name && b.id !== savedBusiness.id) : []),
+        ];
+        localStorage.setItem('nearnest_custom_businesses', JSON.stringify(updated));
+      } catch {}
+
+      toast.success('Shop details & address saved! Your business is now visible in Nearby Businesses.');
+    } catch {
+      toast.error('Could not save shop details. Please try again.');
+    } finally {
+      setIsSavingShop(false);
+    }
+  };
 
   useEffect(() => {
     const loadOrders = async () => {
@@ -122,8 +258,9 @@ export default function BusinessProfilePage() {
         {/* Business Navigation Tabs */}
         <div className="flex border-b border-border-hairline gap-2 overflow-x-auto pb-1">
           {[
+            { id: 'listing', label: '🏪 Shop Details & Address' },
             { id: 'orders', label: `📦 Incoming Resident Orders (${pendingCount})` },
-            { id: 'store', label: '🏪 Storefront & Daily Offers' },
+            { id: 'store', label: '✨ Storefront & Daily Offers' },
             { id: 'reviews', label: '⭐ Resident Reviews' },
             { id: 'contact', label: '📞 Hours & WhatsApp Ordering' },
           ].map((tab) => (
@@ -140,6 +277,146 @@ export default function BusinessProfilePage() {
             </button>
           ))}
         </div>
+
+        {/* Tab 0: Shop Details & Address Registration */}
+        {businessTab === 'listing' && (
+          <div className="bg-surface rounded-2xl border border-border-hairline p-6 shadow-sm space-y-4">
+            <div className="pb-3 border-b border-border-hairline flex items-center gap-2.5">
+              <Store className="w-5 h-5 text-amber-600" />
+              <div>
+                <h3 className="font-bold text-base text-text-primary">Shop Details & Address</h3>
+                <p className="text-xs text-text-secondary">
+                  Add your shop details and address so nearby residents can discover your business on NearNest.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveShopDetails} className="space-y-4 text-xs">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-text-secondary mb-1">Shop / Business Name *</label>
+                  <input
+                    required
+                    type="text"
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="e.g. GreenMart Organic Store"
+                    className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-text-secondary mb-1">Business Category *</label>
+                  <select
+                    value={shopCategory}
+                    onChange={(e) => setShopCategory(e.target.value)}
+                    className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="Grocery & Mart">Grocery & Mart</option>
+                    <option value="Pharmacy & Health">Pharmacy & Health</option>
+                    <option value="Bakery & Cafe">Bakery & Cafe</option>
+                    <option value="Restaurant & Dining">Restaurant & Dining</option>
+                    <option value="Electronics & Repair">Electronics & Repair</option>
+                    <option value="Salon & Spa">Salon & Spa</option>
+                    <option value="Fitness & Yoga">Fitness & Yoga</option>
+                    <option value="Laundry & Dry Clean">Laundry & Dry Clean</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-text-secondary">Shop Address & Area *</label>
+                  <button
+                    type="button"
+                    onClick={handleDetectShopLocation}
+                    disabled={isDetectingLoc}
+                    className="text-[11px] font-bold text-amber-600 hover:underline flex items-center gap-1"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    {isDetectingLoc ? 'Detecting GPS...' : 'Use Current GPS Location'}
+                  </button>
+                </div>
+                <input
+                  required
+                  type="text"
+                  value={shopAddress}
+                  onChange={(e) => {
+                    setShopAddress(e.target.value);
+                    setShopCoords(null);
+                  }}
+                  placeholder="e.g. Shop 4, Ground Floor, Ajeenkya Residency, Lohegaon, Pune"
+                  className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                {shopCoords && (
+                  <p className="text-[10px] text-emerald-600 font-semibold mt-1">
+                    ✓ Coordinates locked ({shopCoords.lat.toFixed(4)}, {shopCoords.lng.toFixed(4)}) for Nearby Businesses discovery
+                  </p>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-bold text-text-secondary mb-1">Contact Phone</label>
+                  <input
+                    type="text"
+                    value={shopPhone}
+                    onChange={(e) => setShopPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-text-secondary mb-1">Opening Hours</label>
+                  <input
+                    type="text"
+                    value={shopHours}
+                    onChange={(e) => setShopHours(e.target.value)}
+                    placeholder="8:00 AM - 10:00 PM"
+                    className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-text-secondary mb-1">Price Range</label>
+                  <select
+                    value={shopPriceRange}
+                    onChange={(e) => setShopPriceRange(e.target.value)}
+                    className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="₹">₹ (Budget)</option>
+                    <option value="₹₹">₹₹ (Moderate)</option>
+                    <option value="₹₹₹">₹₹₹ (Premium)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-text-secondary mb-1">Shop Description / Tagline</label>
+                <textarea
+                  rows={2}
+                  value={shopTagline}
+                  onChange={(e) => setShopTagline(e.target.value)}
+                  placeholder="Describe your products, daily fresh stock, or doorstep delivery offer..."
+                  className="w-full p-2.5 bg-canvas border border-border-hairline rounded-xl text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <Link href="/businesses" className="text-xs font-bold text-amber-600 hover:underline">
+                  View on Nearby Businesses →
+                </Link>
+                <Button
+                  type="submit"
+                  disabled={isSavingShop}
+                  className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold px-5 py-2.5"
+                >
+                  {isSavingShop ? 'Saving Shop...' : 'Save & Publish Business'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Tab 1: Orders */}
         {businessTab === 'orders' && (
