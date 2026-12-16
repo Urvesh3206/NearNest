@@ -88,27 +88,42 @@ function BusinessesContent() {
   const [bookTime, setBookTime] = useState("11:00");
   const [bookAddress, setBookAddress] = useState("");
 
-  // Load custom businesses from database on mount
+  // Load custom businesses from database on mount and merge with localStorage
   useEffect(() => {
     async function loadBusinesses() {
+      let apiList: any[] = [];
       try {
         const res = await fetch('/api/businesses');
         const data = await res.json();
-        if (data.success && Array.isArray(data.businesses) && data.businesses.length > 0) {
-          setCustomBusinesses(data.businesses);
-          localStorage.setItem('nearnest_custom_businesses', JSON.stringify(data.businesses));
-          return;
+        if (data.success && Array.isArray(data.businesses)) {
+          apiList = data.businesses;
         }
       } catch (err) {
         console.warn('Error fetching businesses from API:', err);
       }
-      // Fallback to local storage if API is not accessible
+
+      let localList: any[] = [];
       try {
         const stored = localStorage.getItem('nearnest_custom_businesses');
         if (stored) {
-          setCustomBusinesses(JSON.parse(stored));
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) localList = parsed;
         }
-      } catch (e) {}
+      } catch {}
+
+      const mergedMap = new Map<string, any>();
+      [...localList, ...apiList].forEach((b) => {
+        if (b && (b.id || b.name)) {
+          mergedMap.set(b.id || b.name, b);
+        }
+      });
+      const merged = Array.from(mergedMap.values());
+      if (merged.length > 0) {
+        setCustomBusinesses(merged);
+        try {
+          localStorage.setItem('nearnest_custom_businesses', JSON.stringify(merged));
+        } catch {}
+      }
     }
     loadBusinesses();
   }, []);
@@ -358,28 +373,30 @@ function BusinessesContent() {
     return true;
   });
 
-  const filteredBusinesses = allBusinesses.filter((b) => {
-    // Hide unapproved/rejected custom businesses unless viewer is Admin or the business owner
-    if ((b as any).isCustom && (b as any).status === 'PENDING') {
-      const isOwner = user?.name && (b as any).owner === user.name;
-      const isPlatformAdmin = user?.role === 'ADMIN';
-      if (!isOwner && !isPlatformAdmin) return false;
-    }
-    if ((b as any).isCustom && (b as any).status === 'REJECTED') {
-      return false;
-    }
-    if (b.distanceKm > maxRadiusKm) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return (
-        (b.name || "").toLowerCase().includes(q) ||
-        (b.category || "").toLowerCase().includes(q) ||
-        (b.tagline || "").toLowerCase().includes(q) ||
-        (b.address || "").toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const filteredBusinesses = allBusinesses
+    .filter((b) => {
+      // Hide unapproved/rejected custom businesses unless viewer is Admin or the business owner
+      if ((b as any).isCustom && (b as any).status === 'PENDING') {
+        const isOwner = user?.name && (b as any).owner === user.name;
+        const isPlatformAdmin = user?.role === 'ADMIN';
+        if (!isOwner && !isPlatformAdmin) return false;
+      }
+      if ((b as any).isCustom && (b as any).status === 'REJECTED') {
+        return false;
+      }
+      if (b.distanceKm > maxRadiusKm) return false;
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        return (
+          (b.name || "").toLowerCase().includes(q) ||
+          (b.category || "").toLowerCase().includes(q) ||
+          (b.tagline || "").toLowerCase().includes(q) ||
+          (b.address || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
 
   const filteredServices = allServices.filter((s) => {
     if (s.distanceKm > maxRadiusKm) return false;

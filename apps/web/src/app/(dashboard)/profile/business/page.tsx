@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, ArrowRight, Check, X, Phone, MessageSquare, CheckCircle2, MapPin, Store } from 'lucide-react';
+import { Sparkles, ArrowRight, Check, X, Phone, MessageSquare, CheckCircle2, MapPin, Store, Plus } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { RoleGuard } from '@/components/auth/RoleGuard';
@@ -32,6 +32,8 @@ export default function BusinessProfilePage() {
   const [shopTagline, setShopTagline] = useState('');
   const [isDetectingLoc, setIsDetectingLoc] = useState(false);
   const [isSavingShop, setIsSavingShop] = useState(false);
+  const [myBusinesses, setMyBusinesses] = useState<any[]>([]);
+  const [showAddForm, setShowAddForm] = useState(false);
   const [dealTitle, setDealTitle] = useState('');
   const [dealDiscount, setDealDiscount] = useState('20% OFF');
   const [deals, setDeals] = useState([
@@ -40,6 +42,50 @@ export default function BusinessProfilePage() {
   ]);
   const [orders, setOrders] = useState<ServiceBookingRecord[]>([]);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadMyBusinesses() {
+      let apiList: any[] = [];
+      try {
+        const res = await fetch('/api/businesses');
+        const data = await res.json();
+        if (data.success && Array.isArray(data.businesses)) {
+          apiList = data.businesses;
+        }
+      } catch {}
+
+      let localList: any[] = [];
+      try {
+        const raw = localStorage.getItem('nearnest_custom_businesses');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch {}
+
+      const mergedMap = new Map<string, any>();
+      [...localList, ...apiList].forEach((b) => {
+        if (b && (b.id || b.name)) {
+          mergedMap.set(b.id || b.name, b);
+        }
+      });
+      const all = Array.from(mergedMap.values());
+      const mine = user
+        ? all.filter(
+            (b) =>
+              (b.email && user.email && b.email.toLowerCase() === user.email.toLowerCase()) ||
+              (b.owner && user.name && b.owner === user.name)
+          )
+        : all;
+
+      setMyBusinesses(mine);
+      if (mine.length === 0) {
+        setShowAddForm(true);
+      }
+    }
+
+    loadMyBusinesses();
+  }, [user]);
 
   useEffect(() => {
     try {
@@ -149,18 +195,69 @@ export default function BusinessProfilePage() {
         const existing = existingRaw ? JSON.parse(existingRaw) : [];
         const updated = [
           savedBusiness,
-          ...(Array.isArray(existing) ? existing.filter((b: any) => b.name !== savedBusiness.name && b.id !== savedBusiness.id) : []),
+          ...(Array.isArray(existing) ? existing.filter((b: any) => b.id !== savedBusiness.id) : []),
         ];
         localStorage.setItem('nearnest_custom_businesses', JSON.stringify(updated));
       } catch {}
 
-      toast.success('Shop details & address saved! Your business is now visible in Nearby Businesses.');
+      setMyBusinesses((prev) => [savedBusiness, ...prev.filter((b) => b.id !== savedBusiness.id)]);
+      setShowAddForm(false);
+      setShopName('');
+      setShopAddress('');
+      setShopCoords(null);
+      setShopTagline('');
+
+      toast.success('Business added! Nearby residents can now find your store on NearNest.');
     } catch {
       toast.error('Could not save shop details. Please try again.');
     } finally {
       setIsSavingShop(false);
     }
   };
+
+  useEffect(() => {
+    async function loadMyBusinesses() {
+      let apiList: any[] = [];
+      try {
+        const res = await fetch('/api/businesses');
+        const data = await res.json();
+        if (data.success && Array.isArray(data.businesses)) {
+          apiList = data.businesses;
+        }
+      } catch {}
+
+      let localList: any[] = [];
+      try {
+        const raw = localStorage.getItem('nearnest_custom_businesses');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch {}
+
+      const mergedMap = new Map<string, any>();
+      [...localList, ...apiList].forEach((b) => {
+        if (b && (b.id || b.name)) {
+          mergedMap.set(b.id || b.name, b);
+        }
+      });
+      const all = Array.from(mergedMap.values());
+      const mine = user
+        ? all.filter(
+            (b) =>
+              (b.email && user.email && b.email.toLowerCase() === user.email.toLowerCase()) ||
+              (b.owner && user.name && b.owner === user.name)
+          )
+        : all;
+
+      setMyBusinesses(mine);
+      if (mine.length === 0) {
+        setShowAddForm(true);
+      }
+    }
+
+    loadMyBusinesses();
+  }, [user]);
 
   useEffect(() => {
     const loadOrders = async () => {
@@ -280,16 +377,90 @@ export default function BusinessProfilePage() {
 
         {/* Tab 0: Shop Details & Address Registration */}
         {businessTab === 'listing' && (
-          <div className="bg-surface rounded-2xl border border-border-hairline p-6 shadow-sm space-y-4">
-            <div className="pb-3 border-b border-border-hairline flex items-center gap-2.5">
-              <Store className="w-5 h-5 text-amber-600" />
-              <div>
-                <h3 className="font-bold text-base text-text-primary">Shop Details & Address</h3>
-                <p className="text-xs text-text-secondary">
-                  Add your shop details and address so nearby residents can discover your business on NearNest.
-                </p>
+          <div className="space-y-6">
+            {/* My Added Businesses Header & List */}
+            <div className="bg-surface rounded-2xl border border-border-hairline p-6 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-hairline">
+                <div className="flex items-center gap-2.5">
+                  <Store className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="font-bold text-base text-text-primary">
+                      My Businesses on NearNest ({myBusinesses.length})
+                    </h3>
+                    <p className="text-xs text-text-secondary">
+                      Residents near your shop address automatically see your business in Nearby Businesses.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setShopName('');
+                    setShopAddress('');
+                    setShopCoords(null);
+                    setShopTagline('');
+                    setShowAddForm(true);
+                  }}
+                  className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold px-4 py-2 flex items-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Business</span>
+                </Button>
               </div>
+
+              {myBusinesses.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-canvas border border-border-hairline text-xs text-text-secondary">
+                  No businesses added yet. Fill in your shop details and address below to publish your business.
+                </div>
+              ) : (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {myBusinesses.map((biz) => (
+                    <div key={biz.id} className="p-4 rounded-2xl bg-canvas border border-border-hairline space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-bold text-sm text-text-primary">{biz.name}</h4>
+                          <span className="text-[11px] font-semibold text-amber-600">{biz.category}</span>
+                        </div>
+                        <Badge variant="success" className="text-[10px]">LIVE</Badge>
+                      </div>
+                      <p className="text-text-secondary flex items-start gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span>{biz.address}</span>
+                      </p>
+                      <div className="flex items-center justify-between pt-1 text-[11px] text-text-tertiary">
+                        <span>{biz.hours || '8:00 AM - 10:00 PM'}</span>
+                        <Link href="/businesses" className="font-bold text-amber-600 hover:underline">
+                          View Nearby →
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {showAddForm && (
+              <div className="bg-surface rounded-2xl border border-border-hairline p-6 shadow-sm space-y-4">
+                <div className="pb-3 border-b border-border-hairline flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <Store className="w-5 h-5 text-amber-600" />
+                    <div>
+                      <h3 className="font-bold text-base text-text-primary">Add Business Details & Address</h3>
+                      <p className="text-xs text-text-secondary">
+                        Fill in your shop details and address so nearby residents can discover your business on NearNest.
+                      </p>
+                    </div>
+                  </div>
+                  {myBusinesses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddForm(false)}
+                      className="text-xs text-text-tertiary hover:text-text-primary font-semibold"
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
 
             <form onSubmit={handleSaveShopDetails} className="space-y-4 text-xs">
               <div className="grid sm:grid-cols-2 gap-4">
@@ -415,6 +586,8 @@ export default function BusinessProfilePage() {
                 </Button>
               </div>
             </form>
+              </div>
+            )}
           </div>
         )}
 

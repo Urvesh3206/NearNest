@@ -92,6 +92,9 @@ interface AuthContextType {
     phone?: string;
     society?: string;
     unit?: string;
+    city?: string;
+    businessName?: string;
+    businessCategory?: string;
   }) => Promise<AuthActionResult>;
   loginWithGoogle: () => Promise<void>;
   updateProfile: (updatedData: Partial<AuthUser>) => void;
@@ -287,6 +290,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     phone?: string;
     society?: string;
     unit?: string;
+    city?: string;
+    businessName?: string;
+    businessCategory?: string;
   }): Promise<AuthActionResult> => {
     const cleanEmail = payload.email.trim().toLowerCase();
     const passwordHash = await hashClientPassword(payload.password);
@@ -337,7 +343,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       phone: payload.phone || '+91 98000 00000',
       society: payload.society || 'NearNest Community',
       unit: payload.unit || 'Unit 101',
-      city: 'Pune, India',
+      city: payload.city || 'Pune, India',
+      businessName: payload.businessName,
+      businessCategory: payload.businessCategory,
       bio: `${payload.name.trim()} (${payload.role}) on NearNest.`,
       joinedDate: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
     };
