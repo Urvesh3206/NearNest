@@ -301,12 +301,12 @@ export function HireBookingModal({
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Sending Request...</span>
+                      <span>Ordering...</span>
                     </>
                   ) : (
                     <>
                       <Send className="w-3.5 h-3.5" />
-                      <span>Send Request</span>
+                      <span>Order</span>
                     </>
                   )}
                 </button>
