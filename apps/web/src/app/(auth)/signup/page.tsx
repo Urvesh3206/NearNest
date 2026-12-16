@@ -6,13 +6,12 @@ import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { m, AnimatePresence, LazyMotion, domAnimation } from 'framer-motion';
-import { Home, Store, Wrench, Building2, Check, ArrowLeft, Mail, ChevronRight, CheckCircle2, Sparkles, ExternalLink, MapPin } from 'lucide-react';
+import { Home, Store, Wrench, Building2, Check, ArrowLeft, Mail, ChevronRight, CheckCircle2, Sparkles, ExternalLink } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { signUpWithEmail, signInWithGoogle } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import { getRoleHomeRoute } from '@/lib/roleRoutes';
 import { signupSchema } from '@/lib/validators';
-import { getBrowserLiveCoordinates, reverseGeocode, searchWorldwidePlaces } from '@/lib/geo';
 import * as z from 'zod';
 
 const roles = [
@@ -34,14 +33,6 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [resendStatus, setResendStatus] = useState<string | null>(null);
-
-  // Business Owner signup fields
-  const [bizName, setBizName] = useState('');
-  const [bizCategory, setBizCategory] = useState('Grocery & Mart');
-  const [bizAddress, setBizAddress] = useState('');
-  const [bizPhone, setBizPhone] = useState('');
-  const [bizCoords, setBizCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [isDetectingLoc, setIsDetectingLoc] = useState(false);
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -76,113 +67,21 @@ export default function SignupPage() {
     return found ? found.title : 'Resident';
   };
 
-  const handleDetectBizLocation = async () => {
-    setIsDetectingLoc(true);
-    try {
-      const coords = await getBrowserLiveCoordinates();
-      setBizCoords({ lat: coords.lat, lng: coords.lng });
-      const geo = await reverseGeocode(coords.lat, coords.lng);
-      const addr = geo.formattedAddress || geo.formattedName || geo.neighborhood || geo.city || '';
-      if (addr) setBizAddress(addr);
-    } catch (err: any) {
-      setSignupError(err?.message || 'Could not detect GPS location.');
-    } finally {
-      setIsDetectingLoc(false);
-    }
-  };
-
   const onSubmit = async (data: SignupFormValues) => {
     setIsLoading(true);
     setSignupError(null);
     try {
       const role = mapRole(selectedRole);
-
-      if (role === 'BUSINESS' && (!bizName.trim() || !bizAddress.trim())) {
-        setSignupError('Please enter your Shop / Business Name and Shop Address.');
-        setIsLoading(false);
-        return;
-      }
-
       const res = await signupWithCredentials({
         name: data.name,
         email: data.email,
         password: data.password,
         role,
-        ...(role === 'BUSINESS'
-          ? {
-              businessName: bizName.trim(),
-              businessCategory: bizCategory,
-              city: bizAddress.trim(),
-              phone: bizPhone.trim() || undefined,
-            }
-          : {}),
       });
       if (!res.success) {
         setSignupError(res.error || 'Could not create account.');
         return;
       }
-
-      if (role === 'BUSINESS') {
-        let finalLat = bizCoords?.lat;
-        let finalLng = bizCoords?.lng;
-        if (finalLat === undefined || finalLng === undefined) {
-          try {
-            const places = await searchWorldwidePlaces(bizAddress.trim());
-            if (places.length > 0) {
-              finalLat = places[0].lat;
-              finalLng = places[0].lng;
-            }
-          } catch {}
-        }
-
-        const bizPayload = {
-          name: bizName.trim(),
-          category: bizCategory,
-          address: bizAddress.trim(),
-          lat: finalLat,
-          lng: finalLng,
-          phone: bizPhone.trim() || '+91 98000 00000',
-          email: data.email.trim().toLowerCase(),
-          hours: '8:00 AM - 10:00 PM',
-          priceRange: '₹₹',
-          tagline: `Verified ${bizCategory} near ${bizAddress.trim()}`,
-          owner: data.name.trim(),
-        };
-
-        let savedBiz: any = {
-          id: `biz_${Date.now()}`,
-          ...bizPayload,
-          lat: finalLat ?? 18.606,
-          lng: finalLng ?? 73.875,
-          rating: 4.8,
-          reviews: 0,
-          openNow: true,
-          verified: true,
-          status: 'APPROVED',
-          isCustom: true,
-        };
-
-        try {
-          const bizRes = await fetch('/api/businesses', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(bizPayload),
-          });
-          const bizData = await bizRes.json();
-          if (bizRes.ok && bizData.success && bizData.business) {
-            savedBiz = bizData.business;
-          }
-        } catch {}
-
-        try {
-          localStorage.setItem('nearnest_my_business_profile', JSON.stringify(bizPayload));
-          const existingRaw = localStorage.getItem('nearnest_custom_businesses');
-          const existing = existingRaw ? JSON.parse(existingRaw) : [];
-          const updated = [savedBiz, ...(Array.isArray(existing) ? existing : [])];
-          localStorage.setItem('nearnest_custom_businesses', JSON.stringify(updated));
-        } catch {}
-      }
-
       setEmail(data.email);
       setName(data.name);
       setStep(3);
@@ -195,10 +94,6 @@ export default function SignupPage() {
 
   const handleInstantVerifyAndEnter = () => {
     const role = user?.role || mapRole(selectedRole);
-    if (role === 'BUSINESS') {
-      router.push('/profile/business');
-      return;
-    }
     router.push(getRoleHomeRoute(role));
   };
 
@@ -364,77 +259,6 @@ export default function SignupPage() {
                   <div>
                     <Input {...register('confirmPassword')} type="password" placeholder="Confirm Password" error={errors.confirmPassword?.message} />
                   </div>
-
-                  {selectedRole === 'business' && (
-                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-3">
-                      <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
-                        <Store className="w-4 h-4" />
-                        <span>Your Business / Shop Details</span>
-                      </div>
-                      <input
-                        type="text"
-                        required
-                        value={bizName}
-                        onChange={(e) => setBizName(e.target.value)}
-                        placeholder="Shop / Business Name *"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-border-hairline text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <select
-                          value={bizCategory}
-                          onChange={(e) => setBizCategory(e.target.value)}
-                          className="w-full px-3 py-2.5 rounded-xl bg-surface border border-border-hairline text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
-                        >
-                          <option value="Grocery & Mart">Grocery & Mart</option>
-                          <option value="Pharmacy & Health">Pharmacy & Health</option>
-                          <option value="Bakery & Cafe">Bakery & Cafe</option>
-                          <option value="Restaurant & Dining">Restaurant & Dining</option>
-                          <option value="Electronics & Repair">Electronics & Repair</option>
-                          <option value="Salon & Spa">Salon & Spa</option>
-                          <option value="Fitness & Yoga">Fitness & Yoga</option>
-                          <option value="Laundry & Dry Clean">Laundry & Dry Clean</option>
-                          <option value="Other">Other</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={bizPhone}
-                          onChange={(e) => setBizPhone(e.target.value)}
-                          placeholder="Shop Phone (e.g. +91 98765 43210)"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-border-hairline text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                      </div>
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-semibold text-text-secondary">Shop Address & Area *</span>
-                          <button
-                            type="button"
-                            onClick={handleDetectBizLocation}
-                            disabled={isDetectingLoc}
-                            className="text-[11px] font-bold text-amber-600 hover:underline flex items-center gap-1"
-                          >
-                            <MapPin className="w-3 h-3" />
-                            {isDetectingLoc ? 'Detecting...' : 'Use GPS'}
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          required
-                          value={bizAddress}
-                          onChange={(e) => {
-                            setBizAddress(e.target.value);
-                            setBizCoords(null);
-                          }}
-                          placeholder="e.g. Shop 4, Lohegaon, Pune"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-border-hairline text-xs text-text-primary outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                        {bizCoords && (
-                          <p className="text-[10px] text-emerald-600 font-semibold mt-1">
-                            ✓ GPS coordinates locked for nearby resident discovery
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )}
                   
                   <div className="flex items-start gap-2 mt-2">
                     <input type="checkbox" className="mt-1 rounded border-border-hairline text-brand-500" required />
