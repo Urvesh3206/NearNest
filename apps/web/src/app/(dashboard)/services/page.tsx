@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { 
   Search, Star, MapPin, Briefcase, Clock,
   ShieldCheck, X, DollarSign, Plus, CheckCircle2, Navigation, Phone, Calendar,
-  Home, ArrowLeft, ChevronRight, Trash2, Loader2, Mail, Send, ExternalLink,
+  Home, ArrowLeft, ChevronRight, Trash2, Loader2, Send, ExternalLink,
   SlidersHorizontal, Compass, Check, List, Map as MapIcon, Sparkles
 } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +16,6 @@ import { addPendingVerification, getLocalVerifications } from "@/lib/verificatio
 import { ServiceProviderCard } from "@/components/services/ServiceProviderCard";
 import { calculateHaversineKm } from "@/app/actions/serviceProviderActions";
 import { LocationMap, MapPlace } from "@/components/ui/LocationMap";
-import { EmailConfigModal } from "@/components/services/EmailConfigModal";
 import { 
   getBrowserLiveCoordinates, 
   reverseGeocode, 
@@ -222,7 +221,6 @@ function ServicesContent() {
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
-  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
 
   // Proximity & Real-world Location Explorer State
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number }>({
@@ -683,24 +681,13 @@ function ServicesContent() {
           </div>
 
           {(user?.role === 'SERVICE_PROVIDER' || user?.role === 'ADMIN') && (
-            <>
-              <Button 
-                onClick={() => setIsEmailModalOpen(true)}
-                variant="outline"
-                className="flex items-center gap-1.5 rounded-xl shadow-sm text-xs py-2 px-3.5 border-border-hairline bg-surface hover:bg-surface-subtle text-text-primary"
-              >
-                <Mail size={15} className="text-brand-500" />
-                <span>Email Setup</span>
-              </Button>
-
-              <Button 
-                onClick={() => setIsJoinModalOpen(true)}
-                className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
-              >
-                <Plus size={16} />
-                <span>Join as Provider</span>
-              </Button>
-            </>
+            <Button 
+              onClick={() => setIsJoinModalOpen(true)}
+              className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm text-xs py-2 px-3.5"
+            >
+              <Plus size={16} />
+              <span>Join as Provider</span>
+            </Button>
           )}
         </div>
       </div>
@@ -1142,11 +1129,6 @@ function ServicesContent() {
         )}
       </AnimatePresence>
 
-      <EmailConfigModal
-        isOpen={isEmailModalOpen}
-        onClose={() => setIsEmailModalOpen(false)}
-        defaultEmail={user?.email || "rupeshrane3206@gmail.com"}
-      />
     </div>
   );
 }

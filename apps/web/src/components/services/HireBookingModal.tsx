@@ -2,14 +2,12 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, Loader2, ShieldCheck, UserCheck, MapPin, Mail, ExternalLink, Settings } from 'lucide-react';
+import { X, Send, Loader2, ShieldCheck, UserCheck, MapPin, ExternalLink } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/providers/AuthProvider';
 import { useSocket } from '@/providers/SocketProvider';
 import { createServiceBookingAction, ServiceBookingRecord } from '@/actions/bookingActions';
-import { sendHireNotification } from '@/actions/hire-provider';
 import { getBrowserLiveCoordinates, reverseGeocode } from '@/lib/geo';
-import { EmailConfigModal } from './EmailConfigModal';
 
 export interface HireBookingModalProps {
   isOpen: boolean;
@@ -46,15 +44,6 @@ export function HireBookingModal({
   const { socket } = useSocket();
   const [taskDescription, setTaskDescription] = useState('');
 
-  const defaultProvEmail =
-    provider.email ||
-    `${provider.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`;
-  const [providerEmail, setProviderEmail] = useState(defaultProvEmail);
-
-  const [residentEmail, setResidentEmail] = useState(
-    residentContext?.email || user?.email || 'sumit.gurjar@adypu.edu.in'
-  );
-
   const residentName = residentContext?.name || user?.name || 'Resident Member';
   const defaultAddress =
     residentContext?.unit && residentContext?.society
@@ -67,11 +56,6 @@ export function HireBookingModal({
 
   React.useEffect(() => {
     if (isOpen) {
-      const email = provider.email || `${provider.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`;
-      setProviderEmail(email);
-      if (residentContext?.email || user?.email) {
-        setResidentEmail(residentContext?.email || user?.email || '');
-      }
       if (residentContext?.unit && residentContext?.society) {
         setResidentAddress(`${residentContext.unit}, ${residentContext.society}`);
       } else if (user?.city) {
@@ -91,7 +75,6 @@ export function HireBookingModal({
     }
   }, [isOpen, provider, residentContext, user]);
 
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -143,28 +126,10 @@ export function HireBookingModal({
           });
         }
 
-        // 3. Dispatch Automated Confirmation Emails to BOTH Resident and Provider
-        const targetProviderEmail = providerEmail.trim() || defaultProvEmail;
-
-        const emailResult = await sendHireNotification(targetProviderEmail, {
-          name: residentName,
-          email: residentEmail.trim() || 'resident@nearnest.com',
-          phone: residentPhone,
-          society: residentContext?.society || 'Ajeenkya Residency',
-          unit: residentAddress,
-          location: residentAddress,
-          address: residentAddress,
-          providerName: provider.name,
-          serviceCategory: provider.category || 'Specialist Services',
-          serviceRequired: taskDescription.trim(),
-          notes: taskDescription.trim(),
-        });
-
-        // 4. Direct Success Toast (No redirect, No external links - automated background delivery)
-        const toastMsg = emailResult?.message || `Order sent to ${provider.name}! Work order email dispatched.`;
-        toast.success(toastMsg, {
+        // 3. Direct Success Toast
+        toast.success(`Order sent to ${provider.name}!`, {
           icon: '📬',
-          duration: 6000,
+          duration: 5000,
         });
 
         if (onSuccess) {
@@ -271,79 +236,6 @@ export function HireBookingModal({
                 </span>
               </div>
 
-              {/* Real Email Delivery Setup Banner */}
-              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
-                  <Mail className="w-4 h-4 text-amber-600 shrink-0" />
-                  <div>
-                    <span className="font-bold block text-[11px]">Real Email Delivery Setup</span>
-                    <span className="text-[10px] text-text-tertiary">To receive emails directly in Gmail / real inboxes</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsConfigModalOpen(true)}
-                  className="px-3 py-1 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-[11px] font-bold transition-all shadow-sm shrink-0 flex items-center justify-center gap-1"
-                >
-                  <Settings className="w-3 h-3" />
-                  <span>Configure Gmail SMTP</span>
-                </button>
-              </div>
-
-              {/* Email Addresses Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Resident Email Field */}
-                <div className="space-y-1">
-                  <label
-                    htmlFor="residentEmail"
-                    className="block text-xs font-bold text-text-primary flex items-center gap-1.5"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-brand-500" />
-                    <span>Resident Email</span>
-                  </label>
-                  <input
-                    id="residentEmail"
-                    type="email"
-                    required
-                    value={residentEmail}
-                    onChange={(e) => setResidentEmail(e.target.value)}
-                    placeholder="sumit.gurjar@adypu.edu.in"
-                    className="w-full px-3.5 py-2 rounded-xl bg-surface-subtle border border-border-hairline text-xs text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all font-mono"
-                  />
-                  <span className="text-[10px] text-text-tertiary block">Receives booking receipt</span>
-                </div>
-
-                {/* Service Provider Email Field */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="providerEmail"
-                      className="block text-xs font-bold text-text-primary flex items-center gap-1.5"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Provider's Email</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setProviderEmail('urveshrane3206@gmail.com')}
-                      className="text-[10px] text-brand-600 hover:text-brand-700 dark:text-brand-400 hover:underline font-medium"
-                    >
-                      Use my Gmail (Test)
-                    </button>
-                  </div>
-                  <input
-                    id="providerEmail"
-                    type="email"
-                    required
-                    value={providerEmail}
-                    onChange={(e) => setProviderEmail(e.target.value)}
-                    placeholder="provider@gmail.com"
-                    className="w-full px-3.5 py-2 rounded-xl bg-surface-subtle border border-border-hairline text-xs text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all font-mono"
-                  />
-                  <span className="text-[10px] text-text-tertiary block">Receives job dispatch alert</span>
-                </div>
-              </div>
-
               {/* Resident Address & Flat */}
               <div className="space-y-1">
                 <label
@@ -387,7 +279,7 @@ export function HireBookingModal({
                 />
                 {error && <p className="text-xs text-coral-500 font-medium">{error}</p>}
                 <p className="text-[11px] text-text-tertiary">
-                  Both in-app notification & confirmation email will be delivered upon sending.
+                  In-app notification will be delivered to the provider upon sending.
                 </p>
               </div>
 
@@ -423,11 +315,6 @@ export function HireBookingModal({
           </motion.div>
         </div>
       )}
-      <EmailConfigModal
-        isOpen={isConfigModalOpen}
-        onClose={() => setIsConfigModalOpen(false)}
-        defaultEmail={providerEmail}
-      />
     </AnimatePresence>
   );
 }

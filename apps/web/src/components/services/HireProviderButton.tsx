@@ -33,7 +33,7 @@ export function HireProviderButton({
   provider,
   residentContext,
   className = '',
-  buttonText = 'Hire Provider',
+  buttonText = 'Order',
   showIcon = true,
 }: HireProviderButtonProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);

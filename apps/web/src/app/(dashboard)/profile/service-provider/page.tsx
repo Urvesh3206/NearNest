@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Phone,
-  Mail,
   CheckCircle2,
   MessageSquare,
   ArrowRight,
@@ -28,7 +27,7 @@ import toast from 'react-hot-toast';
 
 export default function ServiceProviderProfilePage() {
   const { user } = useAuth();
-  const [serviceTab, setServiceTab] = useState<'workorders' | 'listing' | 'rates' | 'skills' | 'reviews' | 'email'>('workorders');
+  const [serviceTab, setServiceTab] = useState<'workorders' | 'listing' | 'rates' | 'skills' | 'reviews'>('workorders');
   const [isAvailableToday, setIsAvailableToday] = useState(true);
   const [workOrders, setWorkOrders] = useState<ServiceBookingRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -191,7 +190,6 @@ export default function ServiceProviderProfilePage() {
             { id: 'rates', label: '💼 Rate Card & Specialities' },
             { id: 'skills', label: '🛠️ License & Tools' },
             { id: 'reviews', label: '⭐ Client Testimonials' },
-            { id: 'email', label: '📧 Email Dispatch Hub' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -495,23 +493,6 @@ export default function ServiceProviderProfilePage() {
           </div>
         )}
 
-        {/* Tab 5: Email Dispatch Settings */}
-        {serviceTab === 'email' && (
-          <div className="bg-surface rounded-2xl border border-border-hairline p-6 shadow-sm space-y-4">
-            <h3 className="font-bold text-base text-text-primary pb-2 border-b border-border-hairline flex items-center gap-2">
-              <Mail className="w-4 h-4 text-blue-600" />
-              <span>Configured Email for Work Order Dispatch</span>
-            </h3>
-            <div className="p-4 bg-blue-50 dark:bg-blue-950/20 rounded-2xl border border-blue-200 dark:border-blue-800 text-xs space-y-2">
-              <p className="text-text-primary">
-                All society member hire requests are dispatched automatically to your registered email:
-              </p>
-              <div className="p-3 bg-surface rounded-xl border border-blue-300 font-bold text-blue-700 dark:text-blue-300 text-sm">
-                {user?.email || 'rajesh.electrician@nearnest.com'}
-              </div>
-            </div>
-          </div>
-        )}
         <RouteNavigationModal
           isOpen={Boolean(navigatingOrder)}
           onClose={() => setNavigatingOrder(null)}
